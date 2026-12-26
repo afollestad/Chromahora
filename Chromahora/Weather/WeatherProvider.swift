@@ -15,8 +15,7 @@ nonisolated struct Forecast: Codable, Equatable, Sendable {
     var hours: [SkyHour] = []
 
     /// The window to ask for at `now`: `days` days from the start of its day in `calendar`,
-    /// the zone days are windowed to. The app and its widgets ask for the same window, so
-    /// each can answer from the other's request.
+    /// the zone days are windowed to.
     static func window(at now: Date, calendar: Calendar) -> DateInterval? {
         let start = calendar.startOfDay(for: now)
         // A day that starts at 1 AM, as Santiago's does when its clocks skip midnight, would put
@@ -56,10 +55,20 @@ nonisolated extension DateInterval {
 }
 
 /// A source of forecasts. Weather only adds to the timeline, so callers treat a failure as
-/// no weather, never as a failed day.
+/// no new weather, never as a failed day.
 protocol WeatherProvider {
     /// The forecast at `place` from `start` to `end`, its spells and hours each in time order.
     func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast
+
+    /// The last forecast it kept for `place`, without asking for another.
+    func lastForecast(at place: Place) async -> Forecast?
+}
+
+extension WeatherProvider {
+    /// None, for a provider that keeps nothing.
+    func lastForecast(at place: Place) async -> Forecast? {
+        nil
+    }
 }
 
 /// Serves `WeatherSpell.mock`'s and `SkyHour.mock`'s day for every day in the range, for

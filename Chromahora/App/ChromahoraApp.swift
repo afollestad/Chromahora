@@ -39,6 +39,7 @@ struct ChromahoraApp: App {
         recentPlaces = RecentPlaces { [cache] kept in
             await cache.removeAll(except: kept)
             await forecastCache.removeAll(except: kept)
+            await ForecastCache(fileName: WidgetWeather.cacheFileName).removeAll(except: kept)
         }
         #if DEBUG
         let debug = DebugSettings.fromLaunchArguments()

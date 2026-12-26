@@ -73,4 +73,8 @@ final class ThrottledWeatherProvider: WeatherProvider {
         }
         return try await task.value
     }
+
+    func lastForecast(at place: Place) async -> Forecast? {
+        await cache.lastAnswer(at: place)?.forecast
+    }
 }

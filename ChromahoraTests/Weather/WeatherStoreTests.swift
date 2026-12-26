@@ -81,6 +81,68 @@ struct WeatherStoreTests {
         #expect(store.hours(at: chicago) == mock.hours)
     }
 
+    /// After a relaunch, the place's last forecast shows until the new one arrives.
+    @Test func theLastForecastStandsInUntilANewOneLoads() async throws {
+        let store = makeStore()
+        provider.lastForecast = mock
+        provider.holdsResponses = true
+        var requests = provider.heldRequests.makeAsyncIterator()
+
+        let loading = Task { await store.load(at: chicago, now: now, calendar: calendar) }
+        let request = try #require(await requests.next())
+        #expect(store.spells(at: chicago) == mock.spells)
+        #expect(store.hours(at: chicago) == mock.hours)
+
+        let newForecast = Forecast(spells: Array(mock.spells.prefix(1)), hours: Array(mock.hours.prefix(1)))
+        request.answer(newForecast)
+        await loading.value
+        #expect(store.spells(at: chicago) == newForecast.spells)
+        #expect(store.hours(at: chicago) == newForecast.hours)
+    }
+
+    @Test func theLastForecastStaysWhenANewOneFails() async {
+        let store = makeStore()
+        provider.lastForecast = mock
+        provider.error = StubError()
+
+        await store.load(at: chicago, now: now, calendar: calendar)
+
+        #expect(store.spells(at: chicago) == mock.spells)
+        #expect(store.hours(at: chicago) == mock.hours)
+    }
+
+    /// A second load can finish while the first reads the last forecast from disk.
+    @Test func aLateLastForecastNeverReplacesANewerOne() async {
+        let store = makeStore()
+        let newForecast = Forecast(spells: Array(mock.spells.prefix(1)), hours: Array(mock.hours.prefix(1)))
+        provider.lastForecast = mock
+        provider.whileReadingLastForecast = { [provider, chicago, now, calendar] in
+            provider.forecast = newForecast
+            await store.load(at: chicago, now: now, calendar: calendar)
+            provider.error = StubError()
+        }
+
+        await store.load(at: chicago, now: now, calendar: calendar)
+
+        #expect(store.spells(at: chicago) == newForecast.spells)
+        #expect(store.hours(at: chicago) == newForecast.hours)
+    }
+
+    /// The place changes to one with no forecast at all while the old one's is read from disk.
+    @Test func aLateLastForecastNeverShowsAtANewPlace() async {
+        let store = makeStore()
+        provider.error = StubError()
+        provider.whileReadingLastForecast = { [provider, sanFrancisco, now, calendar, mock] in
+            await store.load(at: sanFrancisco, now: now, calendar: calendar)
+            provider.lastForecast = mock
+        }
+
+        await store.load(at: chicago, now: now, calendar: calendar)
+
+        #expect(store.spells(at: sanFrancisco).isEmpty)
+        #expect(store.hours(at: sanFrancisco).isEmpty)
+    }
+
     @Test func aNewPlaceClearsTheForecastAtOnce() async throws {
         provider.forecast = mock
         let store = makeStore()

@@ -23,6 +23,10 @@ final class StubWeatherProvider: WeatherProvider {
     }
 
     var forecast = Forecast()
+    /// The place's last forecast, from before any request the test makes.
+    var lastForecast: Forecast?
+    /// Runs once, while the next caller waits for `lastForecast`.
+    var whileReadingLastForecast: (() async -> Void)?
     /// Thrown for every request while set.
     var error: (any Error)?
     var holdsResponses = false
@@ -50,5 +54,12 @@ final class StubWeatherProvider: WeatherProvider {
         return try await withCheckedThrowingContinuation { continuation in
             heldRequestsContinuation.yield(Request(continuation: continuation))
         }
+    }
+
+    func lastForecast(at place: Place) async -> Forecast? {
+        let meanwhile = whileReadingLastForecast
+        whileReadingLastForecast = nil
+        await meanwhile?()
+        return lastForecast
     }
 }

@@ -23,6 +23,12 @@ struct WidgetWeatherTests {
         ForecastKey(place: place, start: now, end: end)
     }
 
+    /// The window asked for the day before.
+    private var yesterdaysKey: ForecastKey {
+        let day: TimeInterval = 24 * 60 * 60
+        return ForecastKey(place: place, start: now.addingTimeInterval(-day), end: end.addingTimeInterval(-day))
+    }
+
     private var mock: Forecast {
         Forecast(spells: WeatherSpell.mock(for: now), hours: SkyHour.mock(for: now))
     }
@@ -32,7 +38,7 @@ struct WidgetWeatherTests {
     }
 
     private var widgetCache: ForecastCache {
-        ForecastCache(directory: directory.url, fileName: WidgetWeather.cacheFileName, retention: WidgetWeather.interval)
+        ForecastCache(directory: directory.url, fileName: WidgetWeather.cacheFileName)
     }
 
     /// `patience` never passes by default: it's cancelled once the request answers.
@@ -66,14 +72,23 @@ struct WidgetWeatherTests {
         #expect(base.requestedPlaces.isEmpty)
     }
 
-    /// Asking replaces the widgets' own answer, so a failure falls back to the last one for the
-    /// window, as the app keeps what it shows.
-    @Test func aFailureKeepsTheLastAnswerForTheWindow() async throws {
-        await widgetCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock))
+    /// Just past midnight, an answer from just before still covers the widgets' two days.
+    @Test func aRecentAnswerForYesterdaysWindowNeedsNoRequest() async throws {
+        await appCache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: now.addingTimeInterval(-60 * 60), forecast: mock))
+
+        #expect(try await ask() == mock)
+        #expect(base.requestedPlaces.isEmpty)
+    }
+
+    /// As the app keeps what it shows: the last answer stands in after a failure, and at the next
+    /// reload, while that failure still holds back a request.
+    @Test func failuresKeepThePlacesLastAnswer() async throws {
+        await widgetCache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock))
         base.error = StubError()
 
         #expect(try await ask() == mock)
-        #expect(await widgetCache.record(for: key)?.forecast == nil)
+        #expect(try await ask() == mock)
+        #expect(base.requestedPlaces == [place])
     }
 
     /// A request slower than `patience` leaves the last answer, and goes on to store its own.

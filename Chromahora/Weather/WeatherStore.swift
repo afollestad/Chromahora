@@ -44,7 +44,8 @@ final class WeatherStore {
 
     /// Loads the forecast for `Forecast.window` in `calendar`, which is the day store's, so the
     /// window follows the zone days are windowed to: the device's, or a chosen place's. A new
-    /// place clears the forecast at once, and an answer for a place that has since changed is dropped.
+    /// place clears the forecast at once, its last one shows until the new one arrives, and an
+    /// answer for a place that has since changed is dropped.
     func load(at place: Place?, now: Date, calendar: Calendar) async {
         if place != self.place {
             self.place = place
@@ -55,6 +56,9 @@ final class WeatherStore {
         }
         guard let window = Forecast.window(at: now, calendar: calendar) else {
             return
+        }
+        if forecast == Forecast(), let last = await provider.lastForecast(at: place), place == self.place, forecast == Forecast() {
+            forecast = last
         }
         do {
             let forecast = try await provider.forecast(from: window.start, to: window.end, at: place)

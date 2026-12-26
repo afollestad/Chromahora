@@ -60,8 +60,18 @@ struct CachedForecastProviderTests {
         }
     }
 
-    /// A request still out, or one that failed, leaves nothing to give, and an empty cache stays
-    /// empty, since the provider never writes.
+    /// The app's failed request, or one still out, leaves the forecast it had.
+    @Test func aRequestWithoutAnAnswerLeavesThePlacesLastForecast() async throws {
+        await cache.store(record(at: place, from: start, forecast: forecast))
+        await cache.store(record(at: place, from: start.addingTimeInterval(day), forecast: nil))
+
+        let answer = try await CachedForecastProvider(cache: cache).forecast(from: start, to: start.addingTimeInterval(day), at: place)
+
+        #expect(answer == forecast)
+    }
+
+    /// A place never answered for has nothing to give, and an empty cache stays empty, since the
+    /// provider never writes.
     @Test func aRecordWithoutAnAnswerOrNoneAtAllHasNoForecast() async {
         let provider = CachedForecastProvider(cache: cache)
         await #expect(throws: CachedForecastProvider.NoForecast.self) {

@@ -30,5 +30,9 @@ struct DebugWeatherProvider: WeatherProvider {
             return Forecast()
         }
     }
+
+    func lastForecast(at place: Place) async -> Forecast? {
+        settings.weatherMode == .live ? await base.lastForecast(at: place) : nil
+    }
 }
 #endif

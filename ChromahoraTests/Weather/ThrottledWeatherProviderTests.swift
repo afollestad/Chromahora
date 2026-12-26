@@ -109,6 +109,25 @@ struct ThrottledWeatherProviderTests {
         #expect(base.requestedPlaces == [place, place])
     }
 
+    /// Its failures pace it as ever, but leave the last forecast, even after midnight, when the
+    /// request is for a new window, and after a relaunch.
+    @Test func failuresLeaveThePlacesLastForecast() async throws {
+        base.forecast = mock
+        _ = try await ask(makeProvider())
+        base.error = StubError()
+
+        for days in 1...2 {
+            let midnight = start.addingTimeInterval(TimeInterval(days) * 24 * 60 * 60)
+            clock.now = midnight
+            await #expect(throws: StubError.self) {
+                try await ask(makeProvider(), from: midnight)
+            }
+        }
+
+        #expect(await makeProvider().lastForecast(at: place) == mock)
+        #expect(await makeProvider().lastForecast(at: MockPlaceProvider.sanFrancisco) == nil)
+    }
+
     /// A small correction reuses the answer, but a clock set back an interval or more asks
     /// again, rather than holding a failure's wait for hours.
     @Test func aClockSetBackFarAsksAgain() async throws {
@@ -122,6 +141,20 @@ struct ThrottledWeatherProviderTests {
         clock.now = start.addingTimeInterval(-ThrottledWeatherProvider.minimumInterval)
         _ = try await ask(provider)
         #expect(base.requestedPlaces == [place, place])
+    }
+
+    /// With the cache full of places asked for under the later clock, a new one still gets a record.
+    @Test func aClockSetBackStillPacesANewPlace() async throws {
+        let provider = makeProvider()
+        for index in 0..<ForecastCache.capacity {
+            _ = try await ask(provider, at: Place(latitude: Double(index), longitude: 0, source: .device))
+        }
+
+        clock.now = start.addingTimeInterval(-24 * 60 * 60)
+        _ = try await ask(provider)
+        _ = try await ask(provider)
+
+        #expect(base.requestedPlaces.count == ForecastCache.capacity + 1)
     }
 
     /// A relaunch makes a new provider, which reads the last request from disk.

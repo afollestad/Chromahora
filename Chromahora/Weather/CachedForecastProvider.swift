@@ -10,17 +10,15 @@ import Foundation
 /// this way, through the app group they share.
 ///
 /// A forecast covers `Forecast.days` days, so one from a while ago still reaches the hours ahead,
-/// whatever window it was asked for. While a request is out, and after one fails,
-/// `ThrottledWeatherProvider` keeps a record without an answer in its place, so there's none to
-/// give until the app's next request succeeds.
+/// whatever window it was asked for.
 struct CachedForecastProvider: WeatherProvider {
-    /// Nothing stored for the place, or only a request still out or failed.
+    /// The cache holds no answer for the place.
     struct NoForecast: Error {}
 
     let cache: ForecastCache
 
     func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
-        guard let forecast = await cache.latestRecord(at: place)?.forecast else {
+        guard let forecast = await cache.lastAnswer(at: place)?.forecast else {
             throw NoForecast()
         }
         return forecast

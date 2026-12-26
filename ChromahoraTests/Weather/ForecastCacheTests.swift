@@ -95,7 +95,7 @@ struct ForecastCacheTests {
         let next = ForecastRecord(
             key: ForecastKey(place: place, start: tomorrow, end: tomorrow.addingTimeInterval(10 * 24 * 60 * 60)),
             attemptedAt: start.addingTimeInterval(60),
-            forecast: nil
+            forecast: Forecast()
         )
 
         await cache.store(record)
@@ -105,11 +105,56 @@ struct ForecastCacheTests {
         #expect(await cache.record(for: next.key) == next)
     }
 
-    /// A record an interval away from the newest would be asked again anyway, on either side of it.
-    @Test func recordsTooFarFromTheNewestAreDropped() async {
-        let cache = ForecastCache(directory: directory, retention: 60 * 60)
+    /// A request without an answer keeps the place's last one, but not as its own.
+    @Test func anAttemptKeepsThePlacesLastAnswer() async {
+        let cache = ForecastCache(directory: directory)
+        let attempt = ForecastRecord(key: record.key, attemptedAt: start.addingTimeInterval(60 * 60), forecast: nil)
+
+        await cache.store(record)
+        await cache.store(attempt)
+
+        #expect(await cache.record(for: record.key)?.attemptedAt == attempt.attemptedAt)
+        #expect(await cache.record(for: record.key)?.forecast == nil)
+        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
+        #expect(await cache.lastAnswer(at: place)?.askedAt == start)
+        #expect(await cache.lastAnswer(at: otherPlace) == nil)
+    }
+
+    /// A forecast still has days to show nine days on, whichever place is asked for meanwhile.
+    @Test func anAnswerLastsAsLongAsItsDays() async {
+        let cache = ForecastCache(directory: directory)
+        let nineDaysOn = start.addingTimeInterval(9 * 24 * 60 * 60)
+
+        await cache.store(record)
+        await cache.store(record(at: otherPlace, attemptedAt: nineDaysOn))
+
+        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
+    }
+
+    /// A later request that failed doesn't keep an answer past its days, whichever place is asked
+    /// for once they've run out.
+    @Test(arguments: [true, false])
+    func anAnswerPastItsDaysIsDropped(askingForItsPlace isSamePlace: Bool) async {
+        let cache = ForecastCache(directory: directory)
+        let nineDaysOn = start.addingTimeInterval(9 * 24 * 60 * 60)
+        let next = record(at: isSamePlace ? place : otherPlace, attemptedAt: start.addingTimeInterval(ForecastCache.retention))
+
+        await cache.store(record)
+        await cache.store(ForecastRecord(key: record.key, attemptedAt: nineDaysOn, forecast: nil))
+        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
+        await cache.store(ForecastRecord(key: next.key, attemptedAt: next.attemptedAt, forecast: nil))
+
+        #expect(await cache.record(for: record.key) != nil)
+        #expect(await cache.lastAnswer(at: place) == nil)
+    }
+
+    /// Ten days either side of the one being stored: older ones have no days left to show, and
+    /// newer ones are from a clock since set back.
+    @Test(arguments: [ForecastCache.retention, -ForecastCache.retention])
+    func recordsTooFarFromTheOneStoredAreDropped(gap: TimeInterval) async {
+        let cache = ForecastCache(directory: directory)
         let old = record(at: place, attemptedAt: start)
-        let new = record(at: otherPlace, attemptedAt: start.addingTimeInterval(60 * 60))
+        let new = record(at: otherPlace, attemptedAt: start.addingTimeInterval(gap))
 
         await cache.store(old)
         await cache.store(new)
