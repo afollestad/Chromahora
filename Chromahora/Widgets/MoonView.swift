@@ -26,6 +26,7 @@ struct MoonView: View {
                 Spacer(minLength: 4)
                 WidgetCredit(showsWeather: false)
             }
+            .environment(\.isSouthernSky, content.place.isSouthern)
         }
     }
 

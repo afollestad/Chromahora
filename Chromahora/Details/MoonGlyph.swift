@@ -6,6 +6,12 @@
 import SwiftUI
 import WidgetKit
 
+extension EnvironmentValues {
+    /// Whether the place whose sky shows is south of the equator, where the moon looks upside
+    /// down. Each root view sets it from the place its day is for.
+    @Entry var isSouthernSky = false
+}
+
 /// The moon as it looks, drawn rather than taken from the phase symbols: a dim disk with its lit
 /// part on top, as much of it as `illumination` says. The symbols fill the shadow, which in light
 /// text over a night sky glows and reads the phase inverted, and their layers overlap, so a
@@ -19,6 +25,7 @@ struct MoonGlyph: View {
     @ScaledMetric private var size: CGFloat
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.isSouthernSky) private var isSouthernSky
 
     /// `size` is the disk's diameter at the default text size, and scales with `textStyle`.
     init(phase: MoonPhase?, illumination: Double?, size: CGFloat, relativeTo textStyle: Font.TextStyle) {
@@ -37,7 +44,7 @@ struct MoonGlyph: View {
                 ZStack {
                     Circle()
                         .fill(isLight ? AnyShapeStyle(.black.opacity(0.7)) : AnyShapeStyle(.primary.opacity(0.3)))
-                    LitPart(illumination: lit, isWaxing: phase?.isWaxing ?? true)
+                    LitPart(illumination: lit, isLitOnRight: phase?.isLitOnRight(fromSouth: isSouthernSky) ?? true)
                         .fill(isLight ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                 }
                 .frame(width: size, height: size)
@@ -55,8 +62,7 @@ struct MoonGlyph: View {
 /// that bulges toward the lit side in a crescent and away from it past half.
 private struct LitPart: Shape {
     let illumination: Double
-    /// Lit on the right, as a waxing moon is seen from the northern hemisphere.
-    let isWaxing: Bool
+    let isLitOnRight: Bool
 
     /// Places a cubic curve's control points to approximate a quarter of an ellipse.
     private static let kappa = 0.5523
@@ -88,22 +94,25 @@ private struct LitPart: Shape {
             control2: CGPoint(x: center.x + bulge * Self.kappa, y: top.y)
         )
         path.closeSubpath()
-        guard !isWaxing else {
+        guard !isLitOnRight else {
             return path
         }
         return path.applying(CGAffineTransform(translationX: 2 * center.x, y: 0).scaledBy(x: -1, y: 1))
     }
 }
 
-private extension MoonPhase {
-    /// Lit on the right, as the moon is from new to full, seen from the northern hemisphere.
-    var isWaxing: Bool {
+nonisolated extension MoonPhase {
+    /// Which side the moon is lit on: from the north, the right as it waxes and the left as it
+    /// wanes, and from the south, where it looks upside down, the other way round.
+    func isLitOnRight(fromSouth: Bool) -> Bool {
         switch self {
-        case .new, .waxingCrescent, .firstQuarter, .waxingGibbous, .full: true
-        case .waningGibbous, .lastQuarter, .waningCrescent: false
+        case .new, .waxingCrescent, .firstQuarter, .waxingGibbous, .full: !fromSouth
+        case .waningGibbous, .lastQuarter, .waningCrescent: fromSouth
         }
     }
+}
 
+private extension MoonPhase {
     /// The share lit through the middle of the phase, for a day that doesn't say.
     var usualIllumination: Double {
         switch self {

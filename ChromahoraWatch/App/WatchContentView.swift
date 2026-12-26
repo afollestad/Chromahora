@@ -44,6 +44,7 @@ struct WatchContentView: View {
                 onPage: store.selectDay(offsetBy:from:),
                 onToday: { [store] in store.selectToday(now: now) }
             )
+            .environment(\.isSouthernSky, store.shownPlace?.isSouthern ?? false)
             // The watch keeps the app in memory overnight, and a wrist raised the next morning
             // should find today rather than yesterday.
             .onChange(of: now) { _, now in

@@ -54,6 +54,7 @@ struct ContentView: View {
                     onRetry: store.reload,
                     onPage: store.selectDay(offsetBy:from:)
                 )
+                .environment(\.isSouthernSky, store.shownPlace?.isSouthern ?? false)
                 .onChange(of: now(from: context.date)) { _, now in
                     store.advanceToToday(now: now)
                 }

@@ -69,6 +69,12 @@ extension SnapshotTests {
         try await assertScreenSnapshot(of: widgets(.medium, at: time(month: 12, day: 21, 12), scenario: .polarNight))
     }
 
+    /// The waxing moon is lit on its left. The default precision would pass it lit on either side.
+    @Test func smallWidgetsInTheSouth() async throws {
+        let sydney = Place(latitude: -33.9, longitude: 151.2, source: .device)
+        await assertScreenSnapshot(of: widgets(.small, at: try time(16, 30), place: sydney), precision: 0.999)
+    }
+
     /// St. Petersburg's evening blue hour runs past midnight and reads whole across it, the
     /// sky never gets fully dark, and the time zone's city stands in for the device's place.
     @Test func smallWidgetsPastMidnight() async throws {

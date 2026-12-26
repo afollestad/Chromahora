@@ -42,6 +42,10 @@ nonisolated struct Place: Hashable, Codable, Sendable {
         Double(longitudeTenths) / 10
     }
 
+    var isSouthern: Bool {
+        latitudeTenths < 0
+    }
+
     /// The name a chosen place was picked by. Nil for the device's own place.
     var name: String? {
         if case .chosen(let name, _) = source { name } else { nil }
