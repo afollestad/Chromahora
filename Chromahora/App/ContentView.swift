@@ -64,6 +64,9 @@ struct ContentView: View {
         .onAppear {
             recentPlaces.follow(store)
         }
+        .onChange(of: store.withheldCount) {
+            recentPlaces.clearCachesOfOthers()
+        }
         // WidgetKit hands the app every link a widget holds, so the credits' links, which the
         // services' terms ask for, pass through here on their way to Safari. Matched by host,
         // in case the system normalizes a path on the way.

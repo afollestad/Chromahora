@@ -60,6 +60,9 @@ final class SolarDayStore {
     /// Counts lookups that finished, found or not. Weather waits for one, so it never spends
     /// a request on the stored place the device may have left.
     private(set) var locatedCount = 0
+    /// Counts the times location was found off, when what's cached for the device's places must go.
+    /// Each launch and return counts again, since a request out at the time can store its answer after.
+    private(set) var withheldCount = 0
     /// Numbers each device lookup as it starts.
     @ObservationIgnored private var lookupsStarted = 0
     /// The newest device lookup's number while it's out. A lookup it replaced can still be out
@@ -221,9 +224,13 @@ final class SolarDayStore {
     /// Takes the device's place out of use at once if location is off, rather than when a lookup
     /// finds that out, which none does while a place is chosen.
     private func forgetWithheldPlace() {
-        if placeProvider.forgetIfDenied(), !isPlaceChosen {
+        guard placeProvider.forgetIfDenied() else {
+            return
+        }
+        if !isPlaceChosen {
             place = placeProvider.lastKnownPlace(in: deviceTimeZone)
         }
+        withheldCount += 1
     }
 
     /// Windows days to `timeZone` after the device's zone changes, as travel can while the app

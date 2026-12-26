@@ -288,12 +288,16 @@ struct SolarDayStorePlaceTests {
         places.lastKnown = Place(latitude: 34.1, longitude: -118.2, source: .timeZone("America/Los_Angeles"))
         let count = places.forgetCount
 
+        #expect(store.withheldCount == 0)
+
         store.locateAgain()
         #expect(places.forgetCount == count + 1)
+        #expect(store.withheldCount == 1)
         #expect(store.place == kyoto)
 
         await store.locate()
         #expect(places.forgetCount == count + 2)
+        #expect(store.withheldCount == 2)
         #expect(store.place == kyoto)
         #expect(places.requestedTimeZones.count == 1)
     }
@@ -312,6 +316,7 @@ struct SolarDayStorePlaceTests {
         let locating = Task { await store.locate() }
         let request = try #require(await requests.next())
         #expect(store.place == losAngeles)
+        #expect(store.withheldCount == 1)
 
         request.answer(losAngeles)
         await locating.value

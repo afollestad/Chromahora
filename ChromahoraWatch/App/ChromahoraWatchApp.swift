@@ -63,6 +63,11 @@ struct ChromahoraWatchApp: App {
         }
     }
 
+    private func clearCaches(except places: [Place]) async {
+        await cache.removeAll(except: places)
+        await forecastCache.removeAll(except: places)
+    }
+
     @ViewBuilder
     private var content: some View {
         #if DEBUG
@@ -71,6 +76,7 @@ struct ChromahoraWatchApp: App {
             placeProvider: placeProvider,
             weatherProvider: weatherProvider,
             placeNames: placeNames,
+            clearCaches: clearCaches,
             selectedDate: debug.nowOverride ?? .now
         )
         .environment(debug)
@@ -79,7 +85,8 @@ struct ChromahoraWatchApp: App {
             provider: provider,
             placeProvider: placeProvider,
             weatherProvider: weatherProvider,
-            placeNames: placeNames
+            placeNames: placeNames,
+            clearCaches: clearCaches
         )
         #endif
     }

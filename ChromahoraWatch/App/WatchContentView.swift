@@ -9,6 +9,8 @@ struct WatchContentView: View {
     @State private var store: SolarDayStore
     @State private var weather: WeatherStore
     private let placeNames: PlaceNames
+    /// Deletes what's cached for any place but these.
+    private let clearCaches: ([Place]) async -> Void
     #if DEBUG
     @Environment(DebugSettings.self) private var debug: DebugSettings?
     #endif
@@ -18,11 +20,13 @@ struct WatchContentView: View {
         placeProvider: any PlaceProvider,
         weatherProvider: any WeatherProvider,
         placeNames: PlaceNames,
+        clearCaches: @escaping ([Place]) async -> Void = { _ in },
         selectedDate: Date = .now
     ) {
         _store = State(initialValue: SolarDayStore(provider: provider, placeProvider: placeProvider, selectedDate: selectedDate))
         _weather = State(initialValue: WeatherStore(provider: weatherProvider))
         self.placeNames = placeNames
+        self.clearCaches = clearCaches
     }
 
     var body: some View {
@@ -52,6 +56,11 @@ struct WatchContentView: View {
             }
         }
         .dayLoading(store: store, weather: weather, placeNames: placeNames, nowOverride: nowOverride)
+        .onChange(of: store.withheldCount) {
+            Task {
+                await clearCaches(store.placesInUse)
+            }
+        }
     }
 
     /// The time the app shows as now, which the debug settings can override.

@@ -79,7 +79,7 @@ final class RecentPlaces {
         clearCachesOfOthers()
     }
 
-    /// Keeps what's cached for the places `store` shows when the list is cleared. On launch, this
+    /// Keeps what's cached for the places `store` shows whenever others' is deleted. On launch, this
     /// finishes a clear the app closed on.
     func follow(_ store: SolarDayStore) {
         stores.add(store)
@@ -90,7 +90,8 @@ final class RecentPlaces {
         stores.allObjects.flatMap(\.placesInUse)
     }
 
-    private func clearCachesOfOthers() {
+    /// Deletes what's cached for every place but the listed ones and those in use.
+    func clearCachesOfOthers() {
         let kept = placesInUse + places
         Task {
             await clearCaches(kept)
