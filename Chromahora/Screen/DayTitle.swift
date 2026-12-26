@@ -19,3 +19,15 @@ nonisolated extension Date {
         formatted(Date.FormatStyle(timeZone: timeZone).weekday(.abbreviated).month(.abbreviated).day())
     }
 }
+
+nonisolated extension Calendar {
+    /// How many days after `start`'s date `end`'s is. Counted from noon to noon, since a day whose
+    /// clocks go forward at midnight starts at 1 AM, less than a day before the next one does.
+    func days(from start: Date, to end: Date) -> Int? {
+        guard let startNoon = date(bySettingHour: 12, minute: 0, second: 0, of: start),
+              let endNoon = date(bySettingHour: 12, minute: 0, second: 0, of: end) else {
+            return nil
+        }
+        return dateComponents([.day], from: startNoon, to: endNoon).day
+    }
+}

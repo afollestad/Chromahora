@@ -87,8 +87,7 @@ struct WatchDayScreen: View {
 
     /// The day `date` falls on, as near as names go: today, the days either side, or its date.
     private func title(for date: Date) -> String {
-        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day
-        return switch offset {
+        switch calendar.days(from: now, to: date) {
         case 0: "Today"
         case 1: "Tomorrow"
         case -1: "Yesterday"
@@ -131,7 +130,7 @@ struct WatchDayScreen: View {
     private func showToday() {
         withAnimation {
             card = .summary
-            if let day = shownDay, let offset = day.calendar.dateComponents([.day], from: day.dayStart, to: day.calendar.startOfDay(for: now)).day {
+            if let day = shownDay, let offset = day.calendar.days(from: day.dayStart, to: now) {
                 _ = onPage(offset, day)
             } else {
                 onToday()
