@@ -152,7 +152,7 @@ struct DayTimeline: View {
             // Only a new day moves the focus. The same day with new times, as after a
             // relocation, keeps the scroll where the reader left it.
             .onChange(of: day.dayStart) {
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     proxy.scrollTo(focusAnchorID, anchor: .center)
                 }
             }
@@ -161,7 +161,7 @@ struct DayTimeline: View {
                 guard isCurrent, day.contains(focus.date ?? now) else {
                     return
                 }
-                withAnimation {
+                withAnimation(reduceMotion ? nil : .default) {
                     proxy.scrollTo(focus.date == nil ? focusAnchorID : requestAnchorID, anchor: .center)
                 }
             }

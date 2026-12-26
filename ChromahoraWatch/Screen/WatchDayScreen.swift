@@ -32,6 +32,7 @@ struct WatchDayScreen: View {
     let onToday: () -> Void
 
     @State private var card = WatchCard.summary
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
 
     var body: some View {
@@ -120,7 +121,7 @@ struct WatchDayScreen: View {
         guard let day = pageableDay, let date = day.calendar.date(byAdding: .day, value: offset, to: day.dayStart) else {
             return
         }
-        withAnimation {
+        withAnimation(reduceMotion ? nil : .default) {
             _ = onPage(offset, day)
         }
         AccessibilityNotification.Announcement(title(for: date)).post()
@@ -128,7 +129,7 @@ struct WatchDayScreen: View {
 
     /// Returns to today's summary, where the countdown is.
     private func showToday() {
-        withAnimation {
+        withAnimation(reduceMotion ? nil : .default) {
             card = .summary
             onToday()
         }
