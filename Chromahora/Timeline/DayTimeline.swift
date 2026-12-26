@@ -72,8 +72,8 @@ struct DayTimeline: View {
     /// `EdgePullHint` reads it, so a pull redraws the hint rather than the whole timeline.
     @State private var edgePull: EdgePull?
     /// The end the current drag began at, the only one it can page through, until it lets go
-    /// short of it. A drag that scrolls into an end, like a fling, meets the rubber band without
-    /// a hint or a page.
+    /// short of it or the day changes. A drag that scrolls into an end, like a fling, meets the
+    /// rubber band without a hint or a page.
     @State private var pageableEdge: VerticalEdge?
 
     var body: some View {
@@ -152,6 +152,10 @@ struct DayTimeline: View {
             // Only a new day moves the focus. The same day with new times, as after a
             // relocation, keeps the scroll where the reader left it.
             .onChange(of: day.dayStart) {
+                // A drag still held would page past the day that just arrived, and a still finger
+                // sends no geometry change to clear the hint.
+                pageableEdge = nil
+                edgePull = nil
                 withAnimation(reduceMotion ? nil : .default) {
                     proxy.scrollTo(focusAnchorID, anchor: .center)
                 }
