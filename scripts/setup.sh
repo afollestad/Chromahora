@@ -33,7 +33,8 @@ install_brew_formula cameroncooke/axe/axe
 # Folds, unfolds and rotates the iPhone Duo simulator, which simctl can't, for screenshots.sh.
 install_brew_formula skarol/tap/duoctl
 
-"$repo_root/scripts/install-git-hooks.sh"
+# Nothing below needs the hook, and the installer says why it stopped.
+"$repo_root/scripts/install-git-hooks.sh" || echo "warning: continuing without the pre-commit hook." >&2
 
 # Prints the newest available simulator runtime for a platform, such as `iOS`, that can run a
 # device type, or any runtime for the platform when no type is given, or nothing.
