@@ -70,7 +70,8 @@ struct WatchDayPager: View {
     private func neighborPage(_ offset: Int) -> some View {
         if let other = neighbor(offset, day) {
             // Yesterday's next day is the one on screen, which today's summary reads into.
-            WatchDayCards(day: other, nextDay: offset < 0 ? day : nil, now: now, placeName: placeName, weather: weather, hours: hours, card: $card)
+            let nextDay = offset < 0 ? day : neighbor(1, other)
+            WatchDayCards(day: other, nextDay: nextDay, now: now, placeName: placeName, weather: weather, hours: hours, card: $card)
         } else {
             DayPhase.night.color
                 .ignoresSafeArea()

@@ -15,7 +15,7 @@ import SwiftUI
 struct WatchSummaryCard: View {
     let day: SolarDay
     /// The day after, when it's held, which the countdown reads into after the day's last golden
-    /// or blue hour.
+    /// or blue hour, and which can hold the evening's sunset.
     let nextDay: SolarDay?
     let now: Date
     /// Where the day is for, which the title leaves to the day's name.
@@ -107,7 +107,10 @@ struct WatchSummaryCard: View {
 
     @ViewBuilder
     private var otherDay: some View {
-        let events = day.events
+        // Its ends' rather than `day.events`, whose first can be the evening before's sunset,
+        // just after midnight.
+        let ends = run.ends(of: day)
+        let events = [ends.morning.event, ends.evening.event].compactMap(\.self)
         if events.isEmpty {
             // Without a sunrise or sunset, as near the poles, the brightest phase the day reaches,
             // which a polar day or night holds all day.
@@ -181,17 +184,19 @@ struct WatchSummaryCard: View {
         return PhotoOutlook.session(for: magicHour, in: run, hours: hours)
     }
 
-    /// Another day's morning and evening ratings, by the sunrise or sunset each end holds.
+    /// Another day's morning and evening ratings, by the sunrise or sunset each end holds. One
+    /// without, as when a sunset after midnight waits on the next day to load, has no row to show it.
     private var endRatings: [SolarEvent.Kind: OutlookRating] {
         guard !day.contains(now) else {
             return [:]
         }
+        let ends = run.ends(of: day)
         var ratings: [SolarEvent.Kind: OutlookRating] = [:]
         for session in PhotoOutlook.sessions(on: day, in: run, hours: hours) {
             switch session.kind {
-            case .morning: ratings[.sunrise] = session.rating
-            case .evening: ratings[.sunset] = session.rating
-            case .beforeDawn, .daylight, .night: break
+            case .morning where ends.morning.event != nil: ratings[.sunrise] = session.rating
+            case .evening where ends.evening.event != nil: ratings[.sunset] = session.rating
+            case .beforeDawn, .morning, .daylight, .evening, .night: break
             }
         }
         return ratings

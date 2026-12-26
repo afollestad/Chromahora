@@ -140,25 +140,28 @@ struct WatchEndCard: View {
     }
 
     /// From the first golden or blue hour's start to the sunrise or sunset or where the last ends,
-    /// kept to the day, since the sky past midnight is another day's. Nil when the end has none
-    /// of them, as near the poles.
+    /// kept to the day, since the sky past midnight is another day's. Nil when none of them is on
+    /// the day, as near the poles.
     private var span: DateInterval? {
-        let dates = end.magicHours.flatMap { [$0.interval.start, min($0.interval.end, day.dayEnd)] } + [end.event?.date].compactMap(\.self)
-        guard let start = dates.min(), let last = dates.max() else {
+        let dates = end.magicHours.flatMap { [$0.interval.start, $0.interval.end] } + [end.event?.date].compactMap(\.self)
+        guard let start = dates.min(), let last = dates.max(), start < day.dayEnd else {
             return nil
         }
-        return DateInterval(start: start, end: last)
+        return DateInterval(start: start, end: min(last, day.dayEnd))
     }
 
     private var showsWeather: Bool {
         session != nil || span.map { !WatchSkyPanel.spells(in: weather, reaching: $0, on: day).isEmpty } ?? false
     }
 
-    /// The day's sky at the end's middle, in the panel's place, saying there's nothing to show.
+    /// The day's sky at the end's middle, in the panel's place, saying there's nothing to show, or
+    /// that an evening's first golden or blue hour waits until after midnight.
     private var none: some View {
         let middle = kind == .morning ? 0.25 : 0.75
         let sky = SkyGradient.color(at: middle, in: day)
-        return Text(kind == .morning ? "No golden or blue hour this morning" : "No golden or blue hour this evening")
+        let text = end.magicHours.first.map { "\($0.phase.title) starts after midnight, at \(day.timeText($0.interval.start))" }
+            ?? "No golden or blue hour this \(kind.title.lowercased())"
+        return Text(text)
             .font(.footnote)
             .multilineTextAlignment(.center)
             .padding()

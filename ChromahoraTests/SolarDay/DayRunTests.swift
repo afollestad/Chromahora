@@ -27,6 +27,12 @@ struct DayRunTests {
         return DayRun(first, then: later)
     }
 
+    /// The days of `fixture`, which holds three in a row.
+    private func run(_ fixture: SunriseSunsetFixtures.Fixture) throws -> DayRun {
+        let days = try fixture.days()
+        return DayRun(days[0], then: Array(days.dropFirst()))
+    }
+
     private func starts(_ segments: [DaySegment]) -> [Date] {
         segments.map(\.interval.start)
     }
@@ -222,6 +228,16 @@ struct DayRunTests {
         #expect(try self.run(.typical, days: 1).featuredDay(at: try time(20)) == run.days[0])
     }
 
+    /// By morning the day's only golden hour so far is over, but it was the evening before's, and
+    /// this evening's starts just after midnight.
+    @Test func featuredDayWaitsForAnEveningAfterMidnight() throws {
+        let today = try dayWithADip(on: 16)
+        let run = DayRun(today, then: [try dayWithADip(on: 17)])
+
+        #expect(run.featuredDay(at: try time(9)) == today)
+        #expect(starts(run.ends(of: today).evening.magicHours) == [try time(day: 17, 0, 4)])
+    }
+
     @Test func featuredDayStaysWithoutAMagicHour() throws {
         let run = try run(.midnightSun)
 
@@ -262,26 +278,104 @@ struct DayRunTests {
     }
 
     /// Near the poles in early May, the sun dips into golden hour just after midnight, parting
-    /// daylight in two, so noon is the middle of the longer part.
-    @Test func aDipAroundMidnightDoesNotMoveNoon() throws {
-        let dayStart = try time(0)
-        let day = SolarDay(
+    /// daylight in two.
+    private func dayWithADip(on day: Int) throws -> SolarDay {
+        SolarDay(
             calendar: calendar,
-            dayStart: dayStart,
-            dayEnd: try time(day: 17, 0),
+            dayStart: try time(day: day, 0),
+            dayEnd: try time(day: day + 1, 0),
             initialPhase: .daylight,
             transitions: [
-                PhaseTransition(date: try time(0, 4), from: .daylight, into: .goldenHour),
-                PhaseTransition(date: try time(1, 24), from: .goldenHour, into: .daylight)
+                PhaseTransition(date: try time(day: day, 0, 4), from: .daylight, into: .goldenHour),
+                PhaseTransition(date: try time(day: day, 1, 24), from: .goldenHour, into: .daylight)
             ],
             sunrises: [],
             sunsets: []
         )
+    }
+
+    /// Noon is the middle of the longer part of the daylight.
+    @Test func aDipAroundMidnightDoesNotMoveNoon() throws {
+        let day = try dayWithADip(on: 16)
 
         let ends = DayRun(day).ends(of: day)
 
-        #expect(starts(ends.morning.magicHours) == [try time(0, 4)])
+        #expect(ends.morning.magicHours.isEmpty)
         #expect(ends.evening.magicHours.isEmpty)
+    }
+
+    /// Fairbanks on July 14, whose sunset comes seconds after midnight, and on the 15th, which has
+    /// another before the next.
+    @Test func anEveningsSunsetCanComeAfterMidnight() throws {
+        let run = try run(SunriseSunsetFixtures.fairbanksJuly)
+
+        #expect(run.ends(of: run.days[0]).evening.event?.date == run.days[1].sunsets.first)
+        #expect(run.ends(of: run.days[1]).evening.event?.date == run.days[1].sunsets.last)
+        #expect(DayRun(run.days[0]).ends(of: run.days[0]).evening.event == nil)
+    }
+
+    /// Anchorage on July 8: the 7th's blue hour runs from 12:25 to 1:26 AM, before an hour of night,
+    /// and the 8th's own starts at 12:23 AM on the 9th.
+    @Test func aBlueHourAfterMidnightIsTheEveningBefores() throws {
+        let run = try run(SunriseSunsetFixtures.anchorageJuly)
+        let ends = run.ends(of: run.days[1])
+
+        // The 8th opens in the 7th's golden hour, then passes through its blue hour and the night.
+        #expect(ends.morning.magicHours.map(\.interval) == run.days[1].segments[3...4].map(\.interval))
+        #expect(ends.evening.magicHours.map(\.phase) == [.goldenHour, .blueHour])
+        #expect(ends.evening.magicHours.last?.interval == run.days[2].segments[1].interval)
+        #expect(run.ends(of: run.days[0]).evening.magicHours.last?.interval == run.days[1].segments[1].interval)
+    }
+
+    /// Vorkuta in May, where Moscow time puts the middle of the night near 10:45 PM, so the golden
+    /// hour before a sunrise after midnight starts the evening before.
+    @Test func aGoldenHourLateInTheEveningIsTheNextMornings() throws {
+        func day(_ day: Int) throws -> SolarDay {
+            SolarDay(
+                calendar: calendar,
+                dayStart: try time(day: day, 0),
+                dayEnd: try time(day: day + 1, 0),
+                initialPhase: .goldenHour,
+                transitions: [
+                    PhaseTransition(date: try time(day: day, 2, 47), from: .goldenHour, into: .daylight),
+                    PhaseTransition(date: try time(day: day, 18, 37), from: .daylight, into: .goldenHour),
+                    PhaseTransition(date: try time(day: day, 21, 40), from: .goldenHour, into: .blueHour),
+                    PhaseTransition(date: try time(day: day, 23, 40), from: .blueHour, into: .goldenHour)
+                ],
+                sunrises: [try time(day: day, 1, 7)],
+                sunsets: [try time(day: day, 20, 10)]
+            )
+        }
+        let today = try day(16)
+        let tomorrow = try day(17)
+        let run = DayRun(today, then: [tomorrow])
+
+        #expect(run.ends(of: today).morning.magicHours.isEmpty)
+        #expect(starts(run.ends(of: today).evening.magicHours) == [try time(18, 37), try time(21, 40)])
+        #expect(starts(run.ends(of: tomorrow).morning.magicHours) == [try time(23, 40)])
+        #expect(run.ends(of: tomorrow).morning.event?.date == (try time(day: 17, 1, 7)))
+        #expect(run.featuredDay(at: try time(23, 45)) == tomorrow)
+    }
+
+    /// Windowed to Tokyo, San Francisco's evening comes before its morning.
+    @Test func aFarTimeZonesEveningComesFirst() throws {
+        let day = try SunriseSunsetFixtures.sanFranciscoInTokyo.days()[0]
+
+        let ends = DayRun(day).ends(of: day)
+
+        #expect(ends.evening.magicHours.map(\.interval) == day.segments[1...2].map(\.interval))
+        #expect(ends.morning.magicHours.map(\.interval) == day.segments[4...5].map(\.interval))
+        #expect(ends.evening.event?.date == day.sunsets.first)
+        #expect(ends.morning.event?.date == day.sunrises.first)
+    }
+
+    /// Anchorage on June 21, when the sky never gets darker than one blue hour, which starts after
+    /// midnight. It darkens into it, so it's the evening's, as one that starts before midnight is.
+    @Test func aBlueHourThroughTheNightIsTheEvenings() throws {
+        let run = try run(SunriseSunsetFixtures.anchorageJune)
+
+        #expect(run.ends(of: run.days[0]).evening.magicHours.map(\.phase) == [.goldenHour, .blueHour])
+        #expect(run.ends(of: run.days[1]).morning.magicHours.map(\.phase) == [.goldenHour])
     }
 
     @Test func aMidnightSunHasNeitherEnd() throws {

@@ -4,6 +4,8 @@
 //
 
 import Foundation
+import Testing
+@testable import Chromahora
 
 /// Responses from sunrise-sunset.org's v2 API, fetched in September 2026 with `time_format=unix`
 /// and a one-day range, trimmed to the fields the app reads.
@@ -12,6 +14,26 @@ enum SunriseSunsetFixtures {
         /// The zone the request windowed its day to.
         let timeZone: String
         let json: String
+
+        func records() throws -> [SolarDayRecord] {
+            try SunriseSunsetClient.records(from: Data(json.utf8))
+        }
+
+        /// Every day the response holds, each from midnight to midnight in the zone it was windowed to.
+        func days() throws -> [SolarDay] {
+            let records = try records()
+            return try records.map { try day(on: $0.date, from: records) }
+        }
+
+        /// The day `date` names, as in `2026-09-26`, from `records`.
+        func day(on date: String, from records: [SolarDayRecord]) throws -> SolarDay {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = try #require(TimeZone(identifier: timeZone))
+            let parts = date.split(separator: "-").compactMap { Int($0) }
+            let dayStart = try #require(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
+            let dayEnd = try #require(calendar.date(byAdding: .day, value: 1, to: dayStart))
+            return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        }
     }
 
     /// San Francisco on September 26, a typical day.

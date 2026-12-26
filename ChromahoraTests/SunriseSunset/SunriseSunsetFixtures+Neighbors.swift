@@ -172,4 +172,70 @@ extension SunriseSunsetFixtures {
             ]}
             """
     )
+
+    /// Anchorage on June 20–22: the sky gets no darker than a blue hour from 12:46 to 3:16 AM.
+    static let anchorageJune = Fixture(
+        timeZone: "America/Anchorage",
+        json: """
+            {"days": [
+                {
+                    "date": "2026-06-20", "sunrise": 1781958019, "sunset": 1782027739,
+                    "golden_hour": {"morning": {"begin": 1781954199, "end": 1781963232}, "evening": {"begin": 1782022525, "end": 1782031561}},
+                    "blue_hour": {"morning": {"begin": null, "end": 1781954199}, "evening": {"begin": 1782031561, "end": null}},
+                    "solar_position": {"solar_noon_altitude": 52.24},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1781988314, "moonset": 1781948512, "moon_phase": "First Quarter", "moon_illumination": 38.74
+                },
+                {
+                    "date": "2026-06-21", "sunrise": 1782044430, "sunset": 1782114149,
+                    "golden_hour": {"morning": {"begin": 1782040608, "end": 1782049644}, "evening": {"begin": 1782108936, "end": 1782117968}},
+                    "blue_hour": {"morning": {"begin": null, "end": 1782040608}, "evening": {"begin": 1782117968, "end": null}},
+                    "solar_position": {"solar_noon_altitude": 52.24},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1782080240, "moonset": 1782034774, "moon_phase": "First Quarter", "moon_illumination": 49.15
+                },
+                {
+                    "date": "2026-06-22", "sunrise": 1782130847, "sunset": 1782200553,
+                    "golden_hour": {"morning": {"begin": 1782127028, "end": 1782136060}, "evening": {"begin": 1782195344, "end": 1782204364}},
+                    "blue_hour": {"morning": {"begin": null, "end": 1782127028}, "evening": {"begin": 1782204364, "end": null}},
+                    "solar_position": {"solar_noon_altitude": 52.23},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1782172039, "moonset": 1782121030, "moon_phase": "First Quarter", "moon_illumination": 59.3
+                }
+            ]}
+            """
+    )
+
+    /// Anchorage on July 7–9: the evening's blue hour starts about 25 minutes after midnight, before an hour of night.
+    static let anchorageJuly = Fixture(
+        timeZone: "America/Anchorage",
+        json: """
+            {"days": [
+                {
+                    "date": "2026-07-07", "sunrise": 1783427798, "sunset": 1783495884,
+                    "golden_hour": {"morning": {"begin": 1783424482, "end": 1783432755}, "evening": {"begin": 1783490958, "end": 1783499150}},
+                    "blue_hour": {"morning": {"begin": 1783420576, "end": 1783424482}, "evening": {"begin": 1783499150, "end": 1783502804}},
+                    "solar_position": {"solar_noon_altitude": 51.3},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1783413575, "moonset": 1783465980, "moon_phase": "Last Quarter", "moon_illumination": 49.78
+                },
+                {
+                    "date": "2026-07-08", "sunrise": 1783514301, "sunset": 1783582197,
+                    "golden_hour": {"morning": {"begin": 1783511035, "end": 1783519229}, "evening": {"begin": 1783577300, "end": 1783585413}},
+                    "blue_hour": {"morning": {"begin": 1783507381, "end": 1783511035}, "evening": {"begin": 1783585413, "end": 1783588860}},
+                    "solar_position": {"solar_noon_altitude": 51.19},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1783499853, "moonset": 1783558608, "moon_phase": "Last Quarter", "moon_illumination": 38.77
+                },
+                {
+                    "date": "2026-07-09", "sunrise": 1783600808, "sunset": 1783668504,
+                    "golden_hour": {"morning": {"begin": 1783597591, "end": 1783605705}, "evening": {"begin": 1783663639, "end": 1783671671}},
+                    "blue_hour": {"morning": {"begin": 1783594144, "end": 1783597591}, "evening": {"begin": 1783671671, "end": 1783674941}},
+                    "solar_position": {"solar_noon_altitude": 51.07},
+                    "astronomical_twilight_begin": null, "astronomical_twilight_end": null,
+                    "moonrise": 1783586172, "moonset": 1783651814, "moon_phase": "Waning Crescent", "moon_illumination": 28.01
+                }
+            ]}
+            """
+    )
 }

@@ -178,4 +178,20 @@ struct PhotoOutlookSessionTests {
         #expect(evening.end == time(0, 10, on: tomorrow))
         #expect(PhotoOutlook.sessions(on: today, hours: bothDays).first { $0.kind == .morning }?.start == time(1, 50, on: today))
     }
+
+    /// Anchorage in July: the 7th's blue hour starts at 12:25 AM on the 8th. The widgets' runs
+    /// start with today, so by then theirs holds only that blue hour of the evening.
+    @Test func aBlueHourAfterMidnightHasTheEveningBeforesSession() throws {
+        let days = try SunriseSunsetFixtures.anchorageJuly.days()
+        let run = DayRun(days[0], then: Array(days.dropFirst()))
+        let hours = days.flatMap { SkyHour.mock(for: $0.dayStart, calendar: $0.calendar) }
+        let blueHour = try #require(run.segments.first { $0.phase == .blueHour && $0.interval.start > days[1].dayStart })
+
+        let session = try #require(PhotoOutlook.session(for: blueHour, in: run, hours: hours))
+
+        #expect(session == PhotoOutlook.sessions(on: days[0], in: run, hours: hours).first { $0.kind == .evening })
+        let afterMidnight = try #require(PhotoOutlook.session(for: blueHour, in: DayRun(days[1], then: [days[2]]), hours: hours))
+        #expect(afterMidnight.kind == .evening)
+        #expect(afterMidnight.intervals == [blueHour.interval])
+    }
 }

@@ -144,20 +144,19 @@ nonisolated enum PhotoOutlook {
 
     /// `day`'s sessions that `hours` cover, in the order of `OutlookSession.Kind`. `run` merges
     /// golden and blue hours across midnight, so an evening blue hour that runs into tomorrow
-    /// reads whole when `run` holds tomorrow; `day` alone ends it at midnight. `hours` come in
-    /// time order, as a forecast gives them.
+    /// reads whole when `run` holds tomorrow; `day` alone ends it at midnight, and leaves out one
+    /// that starts after. `hours` come in time order, as a forecast gives them.
     static func sessions(on day: SolarDay, in run: DayRun? = nil, hours: [SkyHour]) -> [OutlookSession] {
         stretches(on: day, in: run ?? DayRun(day)).compactMap { rate($0, hours: hours) }
     }
 
     /// The morning or evening session that `magicHour`, a golden or blue hour of `run`, belongs
-    /// to. Nil for one under way as `run` starts, which began the evening before, and where the
-    /// forecast misses its session.
+    /// to, or where it's the evening before's, what `run` holds of that evening. Nil for one under
+    /// way as `run` starts, one whose morning comes after `run` ends, and where the forecast
+    /// misses its session.
     static func session(for magicHour: DaySegment, in run: DayRun, hours: [SkyHour]) -> OutlookSession? {
-        guard let day = run.day(containing: magicHour.interval.start) else {
-            return nil
-        }
-        let stretch = stretches(on: day, in: run).first { stretch in
+        let eveningBefore = Stretch(kind: .evening, intervals: run.eveningBefore.map(\.interval))
+        let stretch = ([eveningBefore] + run.days.flatMap { stretches(on: $0, in: run) }).first { stretch in
             (stretch.kind == .morning || stretch.kind == .evening)
                 && stretch.intervals.contains { $0.start == magicHour.interval.start }
         }
@@ -165,9 +164,9 @@ nonisolated enum PhotoOutlook {
     }
 
     /// The session each of `day`'s phases carries on the timeline, keyed by the phase's start:
-    /// every golden and blue hour its end's, which rates them together, so neither label reads as
-    /// the only one rated; every daylight; and every night holding a dark sky the outlook rates.
-    /// A night that holds both, as a polar night does, carries tonight's.
+    /// every golden and blue hour of its morning and evening, each end's rated together, so neither
+    /// label reads as the only one rated; every daylight; and every night holding a dark sky the
+    /// outlook rates. A night that holds both, as a polar night does, carries tonight's.
     static func labelSessions(on day: SolarDay, in run: DayRun? = nil, hours: [SkyHour]) -> [Date: OutlookSession] {
         let run = run ?? DayRun(day)
         let ends = run.ends(of: day)

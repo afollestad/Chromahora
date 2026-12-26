@@ -75,9 +75,9 @@ struct SolarDayRecordTests {
     /// The API can leave a day out of a range.
     @Test func aDayWithoutTheOneBeforeItStillDraws() throws {
         let fixture = SunriseSunsetFixtures.stPetersburg
-        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
+        let record = try fixture.records()[1]
 
-        let day = try solarDay(from: [records[1]], on: records[1].date, in: fixture.timeZone)
+        let day = try fixture.day(on: record.date, from: [record])
 
         #expect(day.phaseSequence.last == .blueHour)
     }
@@ -168,7 +168,7 @@ struct SolarDayRecordTests {
     /// St. Petersburg's June has no astronomical twilight, while San Francisco's day has every field.
     @Test(arguments: [SunriseSunsetFixtures.stPetersburg, SunriseSunsetFixtures.sanFrancisco])
     func recordsSurviveTheCachesRoundTrip(fixture: SunriseSunsetFixtures.Fixture) throws {
-        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
+        let records = try fixture.records()
         let data = try SolarDayRecord.makeEncoder().encode(records)
 
         #expect(try SolarDayRecord.makeDecoder().decode([SolarDayRecord].self, from: data) == records)
@@ -186,26 +186,15 @@ struct SolarDayRecordTests {
     @Test(arguments: ["2026-01-28", "2026-01-29"])
     func aCrossingTheApiLeavesOutDoesntFailTheDaysBesideIt(date: String) throws {
         let fixture = SunriseSunsetFixtures.sanFranciscoInTokyoAcrossMidnight
-        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
 
-        let day = try solarDay(from: records, on: date, in: fixture.timeZone)
+        let day = try fixture.day(on: date, from: fixture.records())
 
         #expect(day.phaseSequence.contains(.daylight))
     }
 
-    /// The fixture's middle day, from midnight to midnight in the zone it was windowed to.
+    /// The fixture's middle day.
     private func solarDay(from fixture: SunriseSunsetFixtures.Fixture) throws -> SolarDay {
-        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
-        return try solarDay(from: records, on: records[records.count / 2].date, in: fixture.timeZone)
-    }
-
-    private func solarDay(from records: [SolarDayRecord], on date: String, in timeZone: String) throws -> SolarDay {
-        let timeZone = try #require(TimeZone(identifier: timeZone))
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        let dayStart = try #require(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
-        let dayEnd = try #require(calendar.date(byAdding: .day, value: 1, to: dayStart))
-        return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        let records = try fixture.records()
+        return try fixture.day(on: records[records.count / 2].date, from: records)
     }
 }

@@ -97,46 +97,77 @@ nonisolated struct DayRun: Sendable {
         return .stretch(stretch, span: Self.span(of: stretch, from: knownStart, to: knownEnd))
     }
 
-    /// One end of a day: the golden and blue hours that begin in it, and its sunrise or sunset.
+    /// One end of a day: its golden and blue hours, and its sunrise or sunset.
     struct End {
         let magicHours: [DaySegment]
         let event: SolarEvent?
     }
 
-    /// `day`'s golden and blue hours that begin on it, parted at its `noon(of:)`. Near the poles
-    /// an end can have several golden and blue hours, or none.
+    /// `day`'s golden and blue hours, each the evening's when the sky darkens into it and the
+    /// morning's when it brightens into it. The evening runs from the day's `noon(of:)` to the
+    /// next day's, as far as the run reaches, since in a high summer its sunset and blue hour can
+    /// come after midnight. A morning can start the evening before, as `morning(at:)` finds. Near
+    /// the poles an end can have several golden and blue hours, or none.
     func ends(of day: SolarDay) -> (morning: End, evening: End) {
-        let noon = Self.noon(of: day)
-        // Merged across midnight, so an evening blue hour that runs into tomorrow reads whole.
-        // One cut off at the day's start began the evening before.
-        let magicHours = segments.filter { $0.phase.isMagicHour && $0.interval.start > day.dayStart && $0.interval.start < day.dayEnd }
+        let nextNoon = days.first { $0.dayStart == day.dayEnd }.map(Self.noon) ?? end
+        let evening = Self.noon(of: day)..<nextNoon
         return (
-            End(magicHours: magicHours.filter { $0.interval.start < noon }, event: day.events.first { $0.kind == .sunrise }),
-            End(magicHours: magicHours.filter { $0.interval.start >= noon }, event: day.events.first { $0.kind == .sunset })
+            End(
+                magicHours: magicHours(darkening: false).filter { morning(at: $0.interval.start) == day.dayStart },
+                event: day.events.first { $0.kind == .sunrise }
+            ),
+            End(
+                magicHours: magicHours(darkening: true).filter { evening.contains($0.interval.start) },
+                event: days.flatMap(\.events).first { $0.kind == .sunset && evening.contains($0.date) }
+            )
         )
+    }
+
+    /// The start of the day whose morning the sky brightens for at `date`. That's the next day's
+    /// late on a day that has had its sunrise, as where solar midnight comes before the clock's. In
+    /// a zone far from the place, a day's own sunrise can come after its noon.
+    private func morning(at date: Date) -> Date? {
+        day(containing: date).map { day in
+            let noon = Self.noon(of: day)
+            let isTomorrows = date >= noon && day.sunrises.first.map { $0 < noon } == true
+            return isTomorrows ? day.dayEnd : day.dayStart
+        }
+    }
+
+    /// The golden and blue hours of the evening before the run that start after its first
+    /// midnight, which no day of the run counts as its own.
+    var eveningBefore: [DaySegment] {
+        let noon = Self.noon(of: days[0])
+        return magicHours(darkening: true).filter { $0.interval.start < noon }
+    }
+
+    /// The run's golden and blue hours that the sky darkens into, or those it brightens into. One
+    /// under way as the run starts is in neither, since it began the evening before.
+    private func magicHours(darkening: Bool) -> [DaySegment] {
+        zip(segments, segments.dropFirst())
+            .filter { $1.phase.isMagicHour && ($1.phase.altitudeRank < $0.phase.altitudeRank) == darkening }
+            .map(\.1)
     }
 
     /// Where `day`'s sun is highest, which parts its morning from its evening: the middle of its
     /// longest daylight, or where it has none, of its longest brightest phase, since near the poles
     /// a brief dip around midnight can part daylight in two.
     static func noon(of day: SolarDay) -> Date {
-        let brightness: [DayPhase] = [.night, .blueHour, .goldenHour, .daylight]
         let brightest = day.segments.max { lhs, rhs in
-            let lhsRank = brightness.firstIndex(of: lhs.phase) ?? 0
-            let rhsRank = brightness.firstIndex(of: rhs.phase) ?? 0
-            return lhsRank == rhsRank ? lhs.interval.duration < rhs.interval.duration : lhsRank < rhsRank
+            (lhs.phase.altitudeRank, lhs.interval.duration) < (rhs.phase.altitudeRank, rhs.interval.duration)
         }
         return brightest?.midpoint ?? day.dayStart.addingTimeInterval(day.duration / 2)
     }
 
-    /// The day a widget showing a whole day shows at `date`:the one containing it until its
+    /// The day a widget showing a whole day shows at `date`: the one containing it until its
     /// last golden or blue hour is over, then the next, whose golden and blue hours come sooner.
     func featuredDay(at date: Date) -> SolarDay {
         guard let index = days.firstIndex(where: { $0.contains(date) }) else {
             return date < start ? days[0] : days[days.count - 1]
         }
         let day = days[index]
-        let isOver = day.segments.last { $0.phase.isMagicHour }.map { $0.interval.end <= date } ?? false
+        let ends = ends(of: day)
+        let isOver = (ends.morning.magicHours + ends.evening.magicHours).map(\.interval.end).max().map { $0 <= date } ?? false
         return isOver && index + 1 < days.count ? days[index + 1] : day
     }
 

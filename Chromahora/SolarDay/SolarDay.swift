@@ -84,7 +84,7 @@ nonisolated enum DayPhase: Sendable {
 
     /// The phases in order of the sun's altitude. The sun crosses one boundary at a
     /// time, so a day only ever moves between neighbors in this order.
-    private var altitudeRank: Int {
+    var altitudeRank: Int {
         switch self {
         case .night: 0
         case .blueHour: 1
