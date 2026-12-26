@@ -88,6 +88,52 @@ struct SolarDayStoreTests {
         #expect(store.state.loadedDay?.dayStart == dayStart(monday))
     }
 
+    /// The retry doesn't wait for the lookup, which can take a while, and its answer doesn't start another.
+    @Test func locatingLoadsAFailedDayAgainOnce() async throws {
+        let store = makeStore()
+        provider.error = StubError()
+        await store.loadSelectedDay()
+        let failedKey = store.loadKey
+        places.holdsResponses = true
+        var requests = places.heldRequests.makeAsyncIterator()
+
+        let locating = Task { await store.locate() }
+        let request = try #require(await requests.next())
+        let retryKey = store.loadKey
+        #expect(retryKey != failedKey)
+        #expect(store.state.isLoading)
+
+        await store.loadSelectedDay()
+        request.answer(places.current)
+        await locating.value
+        #expect(store.loadKey == retryKey)
+        #expect(store.state.failure is StubError)
+    }
+
+    @Test func locatingLoadsAChosenPlacesFailedDayAgain() async {
+        let store = makeStore()
+        store.choose(Place(latitude: 35, longitude: 135.8, source: .chosen(name: "Kyoto", timeZone: "Asia/Tokyo")), now: monday)
+        provider.error = StubError()
+        await store.loadSelectedDay()
+        let failedKey = store.loadKey
+
+        await store.locate()
+
+        #expect(store.loadKey != failedKey)
+        #expect(store.state.isLoading)
+    }
+
+    @Test func locatingLeavesALoadedDay() async {
+        let store = makeStore()
+        await store.loadSelectedDay()
+        let key = store.loadKey
+
+        await store.locate()
+
+        #expect(store.loadKey == key)
+        #expect(store.state.loadedDay != nil)
+    }
+
     @Test func reloadKeepsTheDayOnScreen() async {
         let store = makeStore()
         await store.loadSelectedDay()
@@ -174,8 +220,11 @@ struct SolarDayStoreTests {
         let store = makeStore()
 
         await store.locate()
-
         #expect(store.state.failure as? PlaceError == .unavailable(timeZone: "GMT"))
+
+        // Looking again is the retry, so it mustn't ask for another lookup.
+        await store.locate()
+        #expect(store.locateCount == 0)
     }
 
     @Test func failingToLocateWithAPlaceKeepsIt() async {

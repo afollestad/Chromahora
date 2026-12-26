@@ -123,7 +123,8 @@ final class SolarDayStore {
     }
 
     /// Asks the place provider where the device is. A new place changes `loadKey`, which
-    /// reloads the day. Without any place, a failure shows; with one, the day stays.
+    /// reloads the day. Without any place, a failure shows; with one, the day stays. A day that
+    /// failed is tried again at once, since the network may be back.
     ///
     /// A chosen place is already known, so it counts as found at once, which lets weather load
     /// for it, and the device isn't asked, only forgotten if location is off. An answer that
@@ -131,6 +132,9 @@ final class SolarDayStore {
     /// starts the next one, possibly in another zone, and the choice wins.
     func locate() async {
         forgetWithheldPlace()
+        if place != nil, case .failed = state {
+            reload()
+        }
         guard !isPlaceChosen else {
             if !Task.isCancelled {
                 locatedCount += 1
