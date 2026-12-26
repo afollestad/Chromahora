@@ -121,10 +121,11 @@ final class SolarDayStore {
     /// reloads the day. Without any place, a failure shows; with one, the day stays.
     ///
     /// A chosen place is already known, so it counts as found at once, which lets weather load
-    /// for it, and the device isn't asked. An answer that arrives cancelled or after a place was
-    /// chosen is dropped: whatever cancelled the lookup starts the next one, possibly in another
-    /// zone, and the choice wins.
+    /// for it, and the device isn't asked, only forgotten if location is off. An answer that
+    /// arrives cancelled or after a place was chosen is dropped: whatever cancelled the lookup
+    /// starts the next one, possibly in another zone, and the choice wins.
     func locate() async {
+        forgetWithheldPlace()
         guard !isPlaceChosen else {
             if !Task.isCancelled {
                 locatedCount += 1
@@ -188,8 +189,17 @@ final class SolarDayStore {
     /// Looks for the device again, unless a place is chosen. A lookup still out stays, since it
     /// may be waiting on the permission prompt, which restarting it would take down.
     func locateAgain() {
+        forgetWithheldPlace()
         if isPlaceSettled, !isPlaceChosen {
             locateCount += 1
+        }
+    }
+
+    /// Takes the device's place out of use at once if location is off, rather than when a lookup
+    /// finds that out, which none does while a place is chosen.
+    private func forgetWithheldPlace() {
+        if placeProvider.forgetIfDenied(), !isPlaceChosen {
+            place = placeProvider.lastKnownPlace(in: deviceTimeZone)
         }
     }
 

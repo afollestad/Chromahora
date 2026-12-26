@@ -18,9 +18,12 @@ nonisolated enum LocationUpdate: Equatable, Sendable {
     case fix(latitude: Double, longitude: Double, takenAt: Date = .now)
 }
 
-/// A stream of location updates, which ends when the caller stops listening.
-/// A protocol so tests can script the updates.
+/// Where location updates come from. A protocol so tests can script them.
 protocol LocationSource {
+    /// Whether location is off for the app or the device, known without waiting on an update.
+    var isDenied: Bool { get }
+
+    /// Ends when the caller stops listening.
     func updates() -> AsyncStream<LocationUpdate>
 }
 
@@ -82,7 +85,17 @@ struct DevicePlaceProvider: PlaceProvider {
     }
 
     func lastKnownPlace(in timeZone: TimeZone) -> Place? {
-        storedFix(in: timeZone)?.place ?? fallback.lastKnownPlace(in: timeZone)
+        forgetIfDenied()
+        return storedFix(in: timeZone)?.place ?? fallback.lastKnownPlace(in: timeZone)
+    }
+
+    @discardableResult
+    func forgetIfDenied() -> Bool {
+        guard source.isDenied else {
+            return false
+        }
+        forget()
+        return true
     }
 
     func currentPlace(in timeZone: TimeZone) async throws -> Place {

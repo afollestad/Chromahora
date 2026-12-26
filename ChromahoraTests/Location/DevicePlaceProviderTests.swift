@@ -78,6 +78,19 @@ struct DevicePlaceProviderTests {
         #expect(StoredPlaceName.read(from: defaults) == nil)
     }
 
+    /// A lookup reports a denial only once it runs, and the last fix mustn't be used until then.
+    @Test func aDeniedDeviceHasNoLastFix() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42)]
+        _ = try await makeProvider().currentPlace(in: chicago)
+
+        source.isDenied = true
+        #expect(makeProvider().lastKnownPlace(in: chicago) == timeZoneCity)
+        #expect(makeProvider().forgetIfDenied())
+        source.isDenied = false
+        #expect(makeProvider().lastKnownPlace(in: chicago) == timeZoneCity)
+        #expect(!makeProvider().forgetIfDenied())
+    }
+
     /// No fix in time says nothing about permission, so the last fix in the zone stands.
     @Test func noFixFallsBackToTheLastFixInTheZone() async throws {
         source.script = [.fix(latitude: 37.77, longitude: -122.42)]

@@ -15,6 +15,10 @@ struct DebugPlaceProvider: PlaceProvider {
         settings.placeOverride ?? base.lastKnownPlace(in: timeZone)
     }
 
+    func forgetIfDenied() -> Bool {
+        base.forgetIfDenied()
+    }
+
     func currentPlace(in timeZone: TimeZone) async throws -> Place {
         if let place = settings.placeOverride {
             return place

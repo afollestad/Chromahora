@@ -30,6 +30,9 @@ final class StubPlaceProvider: PlaceProvider {
     var holdsResponses = false
     /// The zone of each `currentPlace` request, in order.
     private(set) var requestedTimeZones: [TimeZone] = []
+    var isDenied = false
+    /// How many times it was asked to forget the device's place if location is off.
+    private(set) var forgetCount = 0
     let heldRequests: AsyncStream<Request>
     private let heldRequestsContinuation: AsyncStream<Request>.Continuation
 
@@ -39,6 +42,11 @@ final class StubPlaceProvider: PlaceProvider {
 
     func lastKnownPlace(in timeZone: TimeZone) -> Place? {
         lastKnown
+    }
+
+    func forgetIfDenied() -> Bool {
+        forgetCount += 1
+        return isDenied
     }
 
     func currentPlace(in timeZone: TimeZone) async throws -> Place {

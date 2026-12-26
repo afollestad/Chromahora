@@ -268,6 +268,85 @@ struct SolarDayStorePlaceTests {
         #expect(store.locateCount == locateCount)
     }
 
+    /// No lookup runs for a chosen place, so none reports that location was turned off meanwhile,
+    /// beside the app or while it was away.
+    @Test func theDevicesPlaceIsForgottenBehindAChosenOne() async {
+        let store = makeStore()
+        await store.locate()
+        store.choose(kyoto, now: monday)
+
+        places.isDenied = true
+        places.lastKnown = Place(latitude: 34.1, longitude: -118.2, source: .timeZone("America/Los_Angeles"))
+        let count = places.forgetCount
+
+        store.locateAgain()
+        #expect(places.forgetCount == count + 1)
+        #expect(store.place == kyoto)
+
+        await store.locate()
+        #expect(places.forgetCount == count + 2)
+        #expect(store.place == kyoto)
+        #expect(places.requestedTimeZones.count == 1)
+    }
+
+    /// Location turned off while the app was away mustn't leave the device's place in use until
+    /// the lookup finds that out.
+    @Test func aWithheldPlaceGoesBeforeTheLookupAnswers() async throws {
+        let store = makeStore()
+        await store.locate()
+        let losAngeles = Place(latitude: 34.1, longitude: -118.2, source: .timeZone("America/Los_Angeles"))
+        places.isDenied = true
+        places.lastKnown = losAngeles
+        places.holdsResponses = true
+        var requests = places.heldRequests.makeAsyncIterator()
+
+        let locating = Task { await store.locate() }
+        let request = try #require(await requests.next())
+        #expect(store.place == losAngeles)
+
+        request.answer(losAngeles)
+        await locating.value
+        #expect(store.place == losAngeles)
+    }
+
+    /// As when the person answers the prompt with Don't Allow, which a lookup is waiting on.
+    @Test func aPlaceWithheldDuringALookupGoesAtOnce() async throws {
+        let store = makeStore()
+        await store.locate()
+        places.holdsResponses = true
+        var requests = places.heldRequests.makeAsyncIterator()
+        let locating = Task { await store.locate() }
+        let request = try #require(await requests.next())
+
+        places.isDenied = true
+        places.lastKnown = nil
+        store.locateAgain()
+        #expect(store.place == nil)
+        #expect(store.locateCount == 0)
+
+        request.fail(with: PlaceError.unavailable(timeZone: "GMT"))
+        await locating.value
+        #expect(store.place == nil)
+    }
+
+    /// `GMT` has no city to show instead, and the device's place still mustn't stay.
+    @Test func aWithheldPlaceGoesEvenWithNothingToReplaceIt() async {
+        let store = makeStore()
+        await store.locate()
+        await store.loadSelectedDay()
+        places.isDenied = true
+        places.lastKnown = nil
+        places.error = PlaceError.unavailable(timeZone: "GMT")
+
+        await store.locate()
+
+        #expect(store.place == nil)
+        guard case .failed = store.state else {
+            Issue.record("The old day stayed")
+            return
+        }
+    }
+
     // MARK: Late lookups
 
     /// Returning to the device leaves a stored fix standing in while the lookup runs. A reload then,

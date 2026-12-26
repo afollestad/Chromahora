@@ -11,8 +11,19 @@ protocol PlaceProvider {
     /// days at once. Nil when there's nothing to go on yet.
     func lastKnownPlace(in timeZone: TimeZone) -> Place?
 
+    /// Drops what's kept of the device's place if location is off, and says whether it is,
+    /// without a lookup.
+    func forgetIfDenied() -> Bool
+
     /// Where the device is now, as well as the provider can tell.
     func currentPlace(in timeZone: TimeZone) async throws -> Place
+}
+
+extension PlaceProvider {
+    /// Most keep nothing.
+    func forgetIfDenied() -> Bool {
+        false
+    }
 }
 
 nonisolated enum PlaceError: Error, Equatable {

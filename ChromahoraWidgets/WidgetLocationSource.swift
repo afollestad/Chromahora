@@ -14,6 +14,10 @@ struct WidgetLocationSource: LocationSource {
     /// only seconds, and the system tends to answer a widget only soon after it was on screen.
     static let timeout: Duration = .seconds(5)
 
+    var isDenied: Bool {
+        [.denied, .restricted].contains(CLLocationManager().authorizationStatus)
+    }
+
     func updates() -> AsyncStream<LocationUpdate> {
         let (updates, continuation) = AsyncStream<LocationUpdate>.makeStream()
         let locator = OneShotLocator(continuation: continuation)

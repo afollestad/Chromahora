@@ -9,6 +9,10 @@ import CoreLocation
 /// permission prompt the first time. The app's source only: a widget can't show the prompt, and
 /// Apple documents widget location through `CLLocationManager` instead.
 struct CoreLocationSource: LocationSource {
+    var isDenied: Bool {
+        [.denied, .restricted].contains(CLLocationManager().authorizationStatus)
+    }
+
     func updates() -> AsyncStream<LocationUpdate> {
         AsyncStream { continuation in
             let task = Task {

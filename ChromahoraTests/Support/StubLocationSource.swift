@@ -11,6 +11,7 @@ import Foundation
 @MainActor
 final class StubLocationSource: LocationSource {
     var script: [LocationUpdate] = []
+    var isDenied = false
     /// Held so each stream stays open after its script.
     private var continuations: [AsyncStream<LocationUpdate>.Continuation] = []
 
