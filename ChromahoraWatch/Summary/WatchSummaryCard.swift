@@ -19,7 +19,8 @@ struct WatchSummaryCard: View {
     let nextDay: SolarDay?
     let now: Date
     /// Where the day is for, which the title leaves to the day's name.
-    let placeName: String?
+    let place: Place?
+    let deviceName: String?
     /// The forecast's hours, of any day, which the outlooks read.
     let hours: [SkyHour]
 
@@ -214,15 +215,15 @@ struct WatchSummaryCard: View {
     /// Weather" would read as a forecast.
     @ViewBuilder
     private var header: some View {
-        if placeName != nil || showsWeather {
+        if place != nil || showsWeather {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    place
+                    placeTitle
                     Spacer(minLength: 4)
                     weatherMark
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    place
+                    placeTitle
                     weatherMark
                 }
             }
@@ -234,14 +235,17 @@ struct WatchSummaryCard: View {
     }
 
     @ViewBuilder
-    private var place: some View {
-        if let placeName {
+    private var placeTitle: some View {
+        if let place {
             HStack(spacing: 4) {
-                Image(systemName: "location.fill")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
-                Text(placeName)
+                if let glyph = place.glyph {
+                    Image(systemName: glyph)
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+                Text(place.title(deviceName: deviceName))
                     .lineLimit(1)
+                    .accessibilityLabel(place.spokenTitle(deviceName: deviceName))
             }
         }
     }
@@ -308,10 +312,13 @@ struct WatchSummaryCard: View {
     @Previewable @State var card = 0
     let now = Date.now
     let day = SolarDay.mock(for: now)
+    let place = MockPlaceProvider.sanFrancisco
+    let hours = SkyHour.mock(for: now)
+    let tomorrow = day.dayEnd.addingTimeInterval(3600)
     TabView(selection: $card) {
-        WatchSummaryCard(day: day, nextDay: nil, now: now, placeName: "San Francisco", hours: SkyHour.mock(for: now))
+        WatchSummaryCard(day: day, nextDay: nil, now: now, place: place, deviceName: "San Francisco", hours: hours)
             .tag(0)
-        WatchSummaryCard(day: day, nextDay: nil, now: day.dayEnd.addingTimeInterval(3600), placeName: "San Francisco", hours: SkyHour.mock(for: now))
+        WatchSummaryCard(day: day, nextDay: nil, now: tomorrow, place: place, deviceName: "San Francisco", hours: hours)
             .tag(1)
     }
     .tabViewStyle(.verticalPage)

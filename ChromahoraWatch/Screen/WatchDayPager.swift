@@ -21,7 +21,8 @@ enum WatchCard: String {
 struct WatchDayPager: View {
     let day: SolarDay
     let now: Date
-    let placeName: String?
+    let place: Place?
+    let deviceName: String?
     /// The forecast's spells, of any day.
     let weather: [WeatherSpell]
     /// The forecast's hours, of any day.
@@ -44,7 +45,7 @@ struct WatchDayPager: View {
                 neighborPage(-1)
                     .tag(-1)
             }
-            WatchDayCards(day: day, nextDay: neighbor(1, day), now: now, placeName: placeName, weather: weather, hours: hours, card: $card)
+            cards(for: day, nextDay: neighbor(1, day))
                 .tag(0)
             if isPageable {
                 neighborPage(1)
@@ -71,7 +72,7 @@ struct WatchDayPager: View {
         if let other = neighbor(offset, day) {
             // Yesterday's next day is the one on screen, which today's summary reads into.
             let nextDay = offset < 0 ? day : neighbor(1, other)
-            WatchDayCards(day: other, nextDay: nextDay, now: now, placeName: placeName, weather: weather, hours: hours, card: $card)
+            cards(for: other, nextDay: nextDay)
         } else {
             DayPhase.night.color
                 .ignoresSafeArea()
@@ -79,6 +80,19 @@ struct WatchDayPager: View {
                     ProgressView()
                 }
         }
+    }
+
+    private func cards(for day: SolarDay, nextDay: SolarDay?) -> some View {
+        WatchDayCards(
+            day: day,
+            nextDay: nextDay,
+            now: now,
+            place: place,
+            deviceName: deviceName,
+            weather: weather,
+            hours: hours,
+            card: $card
+        )
     }
 }
 
@@ -88,7 +102,8 @@ private struct WatchDayCards: View {
     let day: SolarDay
     let nextDay: SolarDay?
     let now: Date
-    let placeName: String?
+    let place: Place?
+    let deviceName: String?
     let weather: [WeatherSpell]
     let hours: [SkyHour]
     @Binding var card: WatchCard
@@ -98,7 +113,7 @@ private struct WatchDayCards: View {
         let ends = run.ends(of: day)
         let sessions = PhotoOutlook.sessions(on: day, in: run, hours: hours)
         TabView(selection: $card) {
-            WatchSummaryCard(day: day, nextDay: nextDay, now: now, placeName: placeName, hours: hours)
+            WatchSummaryCard(day: day, nextDay: nextDay, now: now, place: place, deviceName: deviceName, hours: hours)
                 .tag(WatchCard.summary)
             WatchEndCard(kind: .morning, day: day, end: ends.morning, now: now, weather: weather, session: sessions.first { $0.kind == .morning })
                 .tag(WatchCard.morning)
@@ -118,7 +133,8 @@ private struct WatchDayCards: View {
         WatchDayPager(
             day: day,
             now: .now,
-            placeName: "San Francisco",
+            place: MockPlaceProvider.sanFrancisco,
+            deviceName: "San Francisco",
             weather: WeatherSpell.mock(),
             hours: SkyHour.mock(),
             isPageable: true,

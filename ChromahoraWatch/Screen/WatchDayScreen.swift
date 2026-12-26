@@ -72,7 +72,8 @@ struct WatchDayScreen: View {
             WatchDayPager(
                 day: day,
                 now: now,
-                placeName: place?.title(deviceName: deviceName),
+                place: place,
+                deviceName: deviceName,
                 weather: weather,
                 hours: hours,
                 isPageable: pageableDay != nil,
