@@ -248,6 +248,28 @@ struct SolarDayTests {
         #expect(!day.contains(day.dayStart.addingTimeInterval(-1)))
     }
 
+    /// Monday at 10 PM in Los Angeles is within its Monday, yet already Tuesday in New York.
+    /// Monday noon in Tokyo comes before that Monday starts, and Monday noon in Los Angeles after
+    /// Tokyo's Monday ends.
+    @Test func aDayMatchesItsDateInAnotherZone() throws {
+        var losAngeles = calendar
+        losAngeles.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        var newYork = calendar
+        newYork.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        var tokyo = calendar
+        tokyo.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
+        let evening = try #require(losAngeles.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 22)))
+        let losAngelesNoon = try #require(losAngeles.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 12)))
+        let tokyoNoon = try #require(tokyo.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 12)))
+        let monday = SolarDay.mock(for: evening, calendar: losAngeles)
+        let tokyoMonday = SolarDay.mock(for: tokyoNoon, calendar: tokyo)
+
+        #expect(monday.isSameDate(as: evening, in: losAngeles))
+        #expect(!monday.isSameDate(as: evening, in: newYork))
+        #expect(monday.isSameDate(as: tokyoNoon, in: tokyo))
+        #expect(tokyoMonday.isSameDate(as: losAngelesNoon, in: losAngeles))
+    }
+
     @Test func hourMarksCoverEveryHourBetweenMidnights() {
         let marks = day.hourMarks
 

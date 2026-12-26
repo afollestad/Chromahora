@@ -271,6 +271,13 @@ nonisolated struct SolarDay: Equatable, Sendable {
         dayStart <= date && date < dayEnd
     }
 
+    /// Whether `date` falls on this day's date as `calendar` reads it, whose zone can differ from
+    /// the day's own after travel, until the new zone's day loads.
+    func isSameDate(as date: Date, in calendar: Calendar) -> Bool {
+        let parts: Set<Calendar.Component> = [.era, .year, .month, .isLeapMonth, .day]
+        return self.calendar.dateComponents(parts, from: dayStart) == calendar.dateComponents(parts, from: date)
+    }
+
     /// The phase at `date`: the day's first phase before it starts, and its last after it ends.
     func phase(at date: Date) -> DayPhase {
         segments.last { $0.interval.start <= date }?.phase ?? initialPhase

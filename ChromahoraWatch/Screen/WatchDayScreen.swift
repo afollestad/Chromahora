@@ -103,14 +103,14 @@ struct WatchDayScreen: View {
     /// while another day loads, which the placeholder stands in for rather than show the day
     /// it left under the new one's name.
     private var shownDay: SolarDay? {
-        state.day.flatMap { $0.contains(selectedDate) ? $0 : nil }
+        state.day.flatMap { $0.isSameDate(as: selectedDate, in: calendar) ? $0 : nil }
     }
 
     /// The day paging moves from: the one on screen, once it's the one selected. Nil while another
     /// loads, since a page from the day still shown would land back on the one loading, or behind
     /// it, and nil when a day couldn't load.
     private var pageableDay: SolarDay? {
-        if case .loaded(let day) = state, day.contains(selectedDate) { day } else { nil }
+        if case .loaded = state { shownDay } else { nil }
     }
 
     /// Pages a day as a swipe does, then names the day it lands on, since VoiceOver stays on the

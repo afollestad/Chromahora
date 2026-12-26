@@ -73,6 +73,8 @@ final class SolarDayStore {
     /// The device's zone, which days return to when a chosen place is let go. It follows the
     /// device even while a chosen place holds the calendar.
     private(set) var deviceTimeZone: TimeZone
+    /// The time the screen last showed as now, which tells whether the day selected was today.
+    @ObservationIgnored private var lastNow: Date
     private let provider: any SolarDayProvider
     private let placeProvider: any PlaceProvider
     /// Observed, so a view showing a neighbor through `loadedDay(offsetBy:from:)` updates once
@@ -90,6 +92,7 @@ final class SolarDayStore {
         self.calendar = calendar
         deviceTimeZone = calendar.timeZone
         self.selectedDate = selectedDate
+        lastNow = selectedDate
         place = placeProvider.lastKnownPlace(in: calendar.timeZone)
     }
 
@@ -196,7 +199,8 @@ final class SolarDayStore {
         guard !isPlaceChosen else {
             return
         }
-        calendar.timeZone = timeZone
+        // Not the time now, which a night in the air can have moved past the day on screen.
+        moveCalendar(to: timeZone, now: lastNow)
         place = placeProvider.lastKnownPlace(in: timeZone)
         state = .loading(state.day)
         locateCount += 1
@@ -311,9 +315,9 @@ final class SolarDayStore {
     /// before, so a screen kept open or in memory overnight follows today rather than stay on
     /// yesterday. A day paged to stays. Today shows at once if it's held, as the neighbor
     /// `loadAdjacentDays()` loaded usually is.
-    ///
-    /// `previous` is the time the screen last read as now.
-    func advanceToToday(from previous: Date, to now: Date) {
+    func advanceToToday(now: Date) {
+        let previous = lastNow
+        lastNow = now
         guard !calendar.isDate(previous, inSameDayAs: now), calendar.isDate(selectedDate, inSameDayAs: previous) else {
             return
         }

@@ -46,8 +46,8 @@ struct WatchContentView: View {
             )
             // The watch keeps the app in memory overnight, and a wrist raised the next morning
             // should find today rather than yesterday.
-            .onChange(of: now) { previous, current in
-                store.advanceToToday(from: previous, to: current)
+            .onChange(of: now) { _, now in
+                store.advanceToToday(now: now)
             }
         }
         .dayLoading(store: store, weather: weather, placeNames: placeNames, nowOverride: nowOverride)

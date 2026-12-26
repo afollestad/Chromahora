@@ -54,8 +54,8 @@ struct ContentView: View {
                     onRetry: store.reload,
                     onPage: store.selectDay(offsetBy:from:)
                 )
-                .onChange(of: now(from: context.date)) { previous, current in
-                    store.advanceToToday(from: previous, to: current)
+                .onChange(of: now(from: context.date)) { _, now in
+                    store.advanceToToday(now: now)
                 }
             }
         }

@@ -39,17 +39,26 @@ struct SolarDayStoreTodayTests {
         await store.loadSelectedDay()
         await store.loadAdjacentDays()
 
-        store.advanceToToday(from: monday, to: tuesday)
+        store.advanceToToday(now: tuesday)
 
         #expect(store.selectedDayStart == dayStart(tuesday))
         #expect(store.state.loadedDay?.dayStart == dayStart(tuesday))
+    }
+
+    @Test func everyMidnightMovesToday() {
+        let store = makeStore()
+
+        store.advanceToToday(now: tuesday)
+        store.advanceToToday(now: wednesday)
+
+        #expect(store.selectedDayStart == dayStart(wednesday))
     }
 
     @Test func midnightLeavesTheNextDayToLoadWhenItIsntHeld() async {
         let store = makeStore()
         await store.loadSelectedDay()
 
-        store.advanceToToday(from: monday, to: tuesday)
+        store.advanceToToday(now: tuesday)
 
         #expect(store.selectedDayStart == dayStart(tuesday))
         #expect(store.state.loadedDay?.dayStart == dayStart(monday))
@@ -60,7 +69,7 @@ struct SolarDayStoreTodayTests {
         let store = makeStore()
         store.selectedDate = wednesday
 
-        store.advanceToToday(from: monday, to: tuesday)
+        store.advanceToToday(now: tuesday)
 
         #expect(store.selectedDayStart == dayStart(wednesday))
     }
@@ -68,8 +77,34 @@ struct SolarDayStoreTodayTests {
     @Test func aTimeOnTheSameDayChangesNothing() {
         let store = makeStore()
 
-        store.advanceToToday(from: monday, to: monday.addingTimeInterval(60 * 60))
+        store.advanceToToday(now: monday.addingTimeInterval(60 * 60))
 
         #expect(store.selectedDate == monday)
+    }
+
+    /// Opened on Monday morning in Los Angeles, last on screen there at 10 PM, and reopened on
+    /// Tuesday at 7 AM in New York, where that evening is already Tuesday. Either can come first.
+    @Test(arguments: [true, false]) func anOvernightFlightEastEndsOnToday(zoneChangesFirst: Bool) throws {
+        let newYork = try #require(TimeZone(identifier: "America/New_York"))
+        var losAngelesCalendar = calendar
+        losAngelesCalendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        var newYorkCalendar = calendar
+        newYorkCalendar.timeZone = newYork
+        let evening = try #require(losAngelesCalendar.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 22)))
+        let morning = evening.addingTimeInterval(6 * 60 * 60)
+        let opened = evening.addingTimeInterval(-12 * 60 * 60)
+        let store = SolarDayStore(provider: provider, placeProvider: places, calendar: losAngelesCalendar, selectedDate: opened)
+        store.advanceToToday(now: evening)
+
+        if zoneChangesFirst {
+            store.changeTimeZone(to: newYork)
+            store.advanceToToday(now: morning)
+        } else {
+            store.advanceToToday(now: morning)
+            store.changeTimeZone(to: newYork)
+        }
+
+        #expect(newYorkCalendar.component(.day, from: store.selectedDayStart) == 22)
+        #expect(store.calendar.timeZone == newYork)
     }
 }

@@ -269,6 +269,20 @@ struct SolarDayStoreTests {
         #expect(store.state.loadedDay?.calendar.timeZone == tokyo)
     }
 
+    /// Sunday afternoon in GMT is already Monday in Kiritimati, which mustn't move a day picked on
+    /// the calendar.
+    @Test func aTimeZoneChangeKeepsTheDatePicked() throws {
+        let kiritimati = try #require(TimeZone(identifier: "Pacific/Kiritimati"))
+        var kiritimatiCalendar = calendar
+        kiritimatiCalendar.timeZone = kiritimati
+        let store = makeStore()
+        store.selectedDate = monday.addingTimeInterval(-24 * 60 * 60)
+
+        store.changeTimeZone(to: kiritimati)
+
+        #expect(kiritimatiCalendar.component(.day, from: store.selectedDayStart) == 20)
+    }
+
     @Test func theSameTimeZoneChangesNothing() async throws {
         let store = makeStore()
         await store.loadSelectedDay()
