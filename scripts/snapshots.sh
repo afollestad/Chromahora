@@ -78,7 +78,7 @@ raw_log=$(mktemp -t chromahora-snapshots.XXXXXX)
 trap 'rm -f "$raw_log"' EXIT
 
 # Keeps the raw log alongside the xcsift summary, since only the raw log names the result
-# bundle. Returns xcodebuild's status without touching `set -e`, which `record` turns off.
+# bundle. Returns xcodebuild's status rather than the pipe's.
 run_and_format() {
   local status=0
   if [ "$use_xcsift" = true ] && command -v xcsift >/dev/null 2>&1; then
@@ -127,23 +127,39 @@ if [ "$mode" = "verify" ]; then
   exit 0
 fi
 
-# SnapshotTesting fails every test it records, by design, so a non-zero status here says
-# nothing about whether the baselines are good. Swallow it and let the verify pass below
-# be the judge, which is what makes `record` safe to trust as a single command.
+# SnapshotTesting fails every test it records, by design, and the verify pass below can't tell an
+# old baseline from a new one. So this checks that each test recorded, and failed for nothing else.
+run_record() {
+  local results unrecorded
+  # A run whose names match nothing can lack this line too, but xcodebuild passes it, and the next
+  # check names them.
+  if ! run_snapshot_tests "$@" && ! grep -aEq "Test run with [0-9]+ tests? " "$raw_log"; then
+    echo "error: recording on $1 didn't finish. Fix the failure above and record again." >&2
+    exit 1
+  fi
+  require_every_test_ran "$raw_log" "${@:2}"
+  results=$(test_results "$raw_log")
+  unrecorded=$(jq -r '
+    select([.. | objects | select(.nodeType == "Failure Message") | .name
+        | contains("Automatically recorded snapshot")] | length > 0 and all | not)
+      | "ChromahoraTests/" + .nodeIdentifier' <<<"$results")
+  if [ -n "$unrecorded" ]; then
+    echo "error: these tests recorded nothing, or also failed another way, so their baselines may be" >&2
+    echo "old. Fix the failures above and record again:" >&2
+    echo "$unrecorded" >&2
+    exit 1
+  fi
+}
+
 export TEST_RUNNER_SNAPSHOT_TESTING_RECORD=all
-set +e
-record_status=0
 if [ "${#phone_tests[@]}" -gt 0 ]; then
-  run_snapshot_tests "$snapshot_phone_device" "${phone_tests[@]}" || record_status=$?
+  run_record "$snapshot_phone_device" "${phone_tests[@]}"
 fi
 if [ "${#wide_tests[@]}" -gt 0 ]; then
-  run_snapshot_tests "$snapshot_wide_device" "${wide_tests[@]}" || record_status=$?
+  run_record "$snapshot_wide_device" "${wide_tests[@]}"
 fi
-set -e
 
-if [ "$record_status" -ne 0 ]; then
-  echo "Snapshot record run exited $record_status; verifying recorded references..."
-fi
+echo "Recorded, which fails each test by design. Verifying..."
 
 run_verify
 echo "Snapshots recorded and verified."

@@ -35,21 +35,29 @@ prepare_snapshot_artifacts() {
   export TEST_RUNNER_SNAPSHOT_ARTIFACTS
 }
 
-# xcodebuild exits 0 when an identifier matches nothing or a test is skipped, which would
-# read as a pass. Takes the run's raw log, which names its result bundle, then its flags.
-require_every_test_ran() {
-  local raw_log=$1 results tests skipped flag name missing=""
-  shift
+# Prints each test of a run as a line of `xcresulttool`'s JSON, from the result bundle that the
+# run's raw log names.
+test_results() {
+  local raw_log=$1 bundle
   # In a UTF-8 locale, `sed` stops at the first byte that isn't, and a build can print one.
-  results=$(LC_ALL=C sed -n 's/^[[:space:]]*\(\/.*\.xcresult\)$/\1/p' "$raw_log" | tail -1)
-  if [ -z "$results" ]; then
+  bundle=$(LC_ALL=C sed -n 's/^[[:space:]]*\(\/.*\.xcresult\)$/\1/p' "$raw_log" | tail -1)
+  if [ -z "$bundle" ]; then
     echo "error: the log names no result bundle, so the tests may not have started." >&2
     exit 1
   fi
+  xcrun xcresulttool get test-results tests --path "$bundle" |
+    jq -c '.. | objects | select(.nodeType == "Test Case")'
+}
+
+# xcodebuild exits 0 when an identifier matches nothing or a test is skipped, which would
+# read as a pass. Takes the run's raw log, then its flags.
+require_every_test_ran() {
+  local raw_log=$1 results tests skipped flag name missing=""
+  shift
+  results=$(test_results "$raw_log")
   # A slash ends each name, so an identifier matches a whole suite or test, never the start of a
   # longer name.
-  tests=$(xcrun xcresulttool get test-results tests --path "$results" |
-    jq -r '.. | objects | select(.nodeType == "Test Case") | "ChromahoraTests/\(.nodeIdentifier)/ \(.result)"')
+  tests=$(jq -r '"ChromahoraTests/\(.nodeIdentifier)/ \(.result)"' <<<"$results")
   skipped=$(sed -n 's|/ Skipped$||p' <<<"$tests")
   if [ -n "$skipped" ]; then
     echo "error: some tests were skipped:" >&2
