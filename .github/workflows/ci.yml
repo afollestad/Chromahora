@@ -20,7 +20,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
 
     steps:
       - name: Checkout
@@ -46,9 +46,9 @@ jobs:
             ~/.swiftpm/cache
             ~/Library/Caches/org.swift.swiftpm
             .build/xcode/SourcePackages
-          key: ${{ runner.os }}-xcode-27.0-swiftpm-${{ hashFiles('Chromahora.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+          key: ${{ runner.os }}-xcode-27.3-swiftpm-${{ hashFiles('Chromahora.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
           restore-keys: |
-            ${{ runner.os }}-xcode-27.0-swiftpm-
+            ${{ runner.os }}-xcode-27.3-swiftpm-
 
       - name: Setup
         run: ./scripts/setup.sh
