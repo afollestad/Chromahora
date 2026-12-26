@@ -70,7 +70,12 @@ final class PlaceNames {
         }
         let cell = PlaceCell(place)
         latestCell = cell
-        guard names[cell] == nil, !townless.contains(cell) else {
+        if let name = names[cell] {
+            // Another place's name may have been stored since.
+            store(name, for: cell)
+            return
+        }
+        guard !townless.contains(cell) else {
             return
         }
         let lookup = lookups[cell] ?? Task { [search, sleep] in
@@ -84,13 +89,19 @@ final class PlaceNames {
         switch found {
         case .named(let name):
             names[cell] = name
-            if cell == latestCell, let defaults {
-                StoredPlaceName(cell: cell, name: name).write(to: defaults)
+            if cell == latestCell {
+                store(name, for: cell)
             }
         case .townless:
             townless.insert(cell)
         case .failed:
             break
+        }
+    }
+
+    private func store(_ name: String, for cell: PlaceCell) {
+        if let defaults {
+            StoredPlaceName(cell: cell, name: name).write(to: defaults)
         }
     }
 

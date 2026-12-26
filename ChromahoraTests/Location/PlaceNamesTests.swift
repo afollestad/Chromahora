@@ -122,6 +122,20 @@ struct PlaceNamesTests {
         #expect(makeNames().name(for: oakland) == "Oakland")
     }
 
+    /// The widgets read the stored town, so going out and back home stores home's again.
+    @Test func aTownAlreadyKnownIsStoredOnReturn() async {
+        let names = makeNames()
+        let oakland = Place(latitude: 37.8, longitude: -122.2, source: .device)
+
+        await names.load(sanFrancisco)
+        search.townName = "Oakland"
+        await names.load(oakland)
+        await names.load(sanFrancisco)
+
+        #expect(StoredPlaceName.name(for: sanFrancisco, in: defaults) == "San Francisco")
+        #expect(search.townNameRequests == [sanFrancisco, oakland])
+    }
+
     /// Each finished location lookup restarts the view's naming task, cancelling the one before.
     /// The new one joins the lookup that's out, which the cancellation mustn't throw away.
     @Test func aCancelledCallerLeavesTheLookupToTheNext() async throws {
