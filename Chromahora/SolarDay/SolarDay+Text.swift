@@ -89,11 +89,21 @@ nonisolated extension DaySegment {
         guard span == .range else {
             return nil
         }
-        return Self.durationText(interval.duration, width: width)
+        return Self.durationText(of: interval, width: width)
     }
 
-    /// A length of time, as in "1 hr, 4 min".
-    static func durationText(_ duration: TimeInterval, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
-        Duration.seconds(duration).formatted(.units(allowed: [.hours, .minutes], width: width))
+    /// How long `interval` lasts by the times `rangeText` gives its ends, which drop their seconds,
+    /// so the two never disagree by a minute.
+    static func durationText(of interval: DateInterval, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
+        func minute(_ date: Date) -> Double {
+            (date.timeIntervalSinceReferenceDate / 60).rounded(.down)
+        }
+        return Duration.seconds((minute(interval.end) - minute(interval.start)) * 60).formatted(.units(allowed: [.hours, .minutes], width: width))
+    }
+
+    /// The time from `now` to `date` by the clock, as `durationText(of:)` measures it, but never
+    /// under a minute, even in the minute `date` falls in.
+    static func countdownText(from now: Date, to date: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
+        durationText(of: DateInterval(start: now, end: max(date, now.addingTimeInterval(60))), width: width)
     }
 }

@@ -244,12 +244,12 @@ struct DayDetails: View {
             ForEach(windows, id: \.start) { window in
                 let span = day.span(of: window)
                 let range = day.rangeText(window, span: span, startsLine: true)
-                let duration = span == .range ? window.duration : nil
+                let uncut = span == .range ? window : nil
                 let reading = DetailReading(
                     topic: .darkSky,
                     title: "Dark sky",
-                    details: [range, duration.map { unbroken(DaySegment.durationText($0)) }],
-                    label: ["Dark sky", range, duration.map { DaySegment.durationText($0, width: .wide) }].compactMap(\.self).joined(separator: ", ")
+                    details: [range, uncut.map { unbroken(DaySegment.durationText(of: $0)) }],
+                    label: ["Dark sky", range, uncut.map { DaySegment.durationText(of: $0, width: .wide) }].compactMap(\.self).joined(separator: ", ")
                 )
                 row(reading, to: window.start.addingTimeInterval(window.duration / 2)) {
                     icon("sparkles")

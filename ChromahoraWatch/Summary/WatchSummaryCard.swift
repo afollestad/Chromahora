@@ -65,7 +65,7 @@ struct WatchSummaryCard: View {
             let isUnderWay = magicHour.interval.start <= now
             VStack(alignment: .leading, spacing: 2) {
                 phaseTitle(magicHour.phase, rating: todaySession?.rating)
-                Text(isUnderWay ? "\(remaining(until: magicHour.interval.end)) left" : "in \(remaining(until: magicHour.interval.start))")
+                Text(isUnderWay ? "\(countdown(to: magicHour.interval.end)) left" : "in \(countdown(to: magicHour.interval.start))")
                     .font(.system(.title2, design: .rounded, weight: .semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -263,18 +263,16 @@ struct WatchSummaryCard: View {
         }
     }
 
-    /// The time from now until `date`, to the nearest minute and never under one, as in "1 hr, 4 min".
-    private func remaining(until date: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
-        let minutes = max((date.timeIntervalSince(now) / 60).rounded(), 1)
-        return DaySegment.durationText(minutes * 60, width: width)
+    private func countdown(to date: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
+        DaySegment.countdownText(from: now, to: date, width: width)
     }
 
     private func spoken(_ magicHour: DaySegment, isUnderWay: Bool, rating: OutlookRating?, in run: DayRun) -> String {
         let range = run.rangeText(magicHour.interval, span: magicHour.span)
         let outlook = rating.map { ", \(OutlookLabel.spoken(rating: $0, cloudCover: nil))" } ?? ""
         return isUnderWay
-            ? "\(magicHour.phase.title), \(remaining(until: magicHour.interval.end, width: .wide)) left, \(range)\(outlook)"
-            : "\(magicHour.phase.title) in \(remaining(until: magicHour.interval.start, width: .wide)), \(range)\(outlook)"
+            ? "\(magicHour.phase.title), \(countdown(to: magicHour.interval.end, width: .wide)) left, \(range)\(outlook)"
+            : "\(magicHour.phase.title) in \(countdown(to: magicHour.interval.start, width: .wide)), \(range)\(outlook)"
     }
 
     /// The phase the sky climbs to: the one now, or on another day the brightest it reaches.

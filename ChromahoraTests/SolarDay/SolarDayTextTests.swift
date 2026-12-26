@@ -73,7 +73,28 @@ struct SolarDayTextTests {
         }
     }
 
-    @Test func durationsRoundToMinutes() {
+    /// Times drop their seconds, so 4:21:50 to 4:49:10 reads "4:21 – 4:49" though it lasts 27 minutes.
+    @Test func aDurationMatchesTheTimesBesideIt() {
+        let start = day.dayStart.addingTimeInterval((16 * 60 + 21) * 60 + 50)
+        let interval = DateInterval(start: start, duration: 27 * 60 + 20)
+        let phase = DaySegment(id: 0, phase: .goldenHour, interval: interval, span: .range)
+
+        #expect(plain(day.rangeText(interval, span: .range)) == "4:21 – 4:49 PM")
+        #expect(phase.durationText() == "28 min")
+        #expect(DaySegment.durationText(of: interval) == "28 min")
+    }
+
+    /// At 6:47, an hour that reads "until 7:10 PM" has 23 minutes left, though its end is at 7:10:40.
+    @Test func aCountdownMatchesTheTimesBesideIt() {
+        let now = day.dayStart.addingTimeInterval((18 * 60 + 47) * 60)
+        let end = now.addingTimeInterval(23 * 60 + 40)
+
+        #expect(DaySegment.countdownText(from: now, to: end) == "23 min")
+        #expect(DaySegment.countdownText(from: end.addingTimeInterval(-20), to: end) == "1 min")
+        #expect(DaySegment.countdownText(from: end, to: end) == "1 min")
+    }
+
+    @Test func durationsReadInHoursAndMinutes() {
         let segments = day.segments
 
         #expect(segments[1].durationText() == "26 min")
