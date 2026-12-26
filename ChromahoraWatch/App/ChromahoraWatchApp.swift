@@ -13,7 +13,7 @@ struct ChromahoraWatchApp: App {
     private let provider: any SolarDayProvider
     private let placeProvider: any PlaceProvider
     private let weatherProvider: any WeatherProvider
-    private let placeNames = PlaceNames(search: MapKitPlaceSearch())
+    private let placeNames: PlaceNames
     #if DEBUG
     @State private var debug: DebugSettings
     #endif
@@ -33,10 +33,12 @@ struct ChromahoraWatchApp: App {
         self.provider = DebugSolarDayProvider(base: provider, settings: debug)
         self.placeProvider = DebugPlaceProvider(base: placeProvider, settings: debug)
         self.weatherProvider = DebugWeatherProvider(base: weatherProvider, settings: debug)
+        placeNames = PlaceNames(search: MapKitPlaceSearch(), settings: debug)
         #else
         self.provider = provider
         self.placeProvider = placeProvider
         self.weatherProvider = weatherProvider
+        placeNames = PlaceNames(search: MapKitPlaceSearch())
         #endif
     }
 

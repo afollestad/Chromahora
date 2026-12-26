@@ -56,6 +56,8 @@ final class DebugSettings {
     var nowOverride: Date?
     /// Stands in for wherever the place provider would put the device.
     var placeOverride: Place?
+    /// The town `placeOverride` lies in, or nil to look it up.
+    var placeOverrideTown: String?
     /// A place chosen at launch, as if picked from the location sheet.
     var chosenPlace: Place?
     var opensPanelOnLaunch: Bool
@@ -80,7 +82,8 @@ final class DebugSettings {
     /// `-DebugChosenPlace`, `-DebugPanel`, `-DebugPane`, `-DebugSheet` and `-DebugCard` from
     /// `arguments`, ignoring values it can't parse. `-DebugNow` is the device's local time, as in
     /// `2026-09-16T03:00:00`, even beside a chosen place in another zone. `-DebugPlace` is as in
-    /// `59.9N,30.3E`, `-DebugChosenPlace` adds a zone and a name, as in `35.0N,135.8E,Asia/Tokyo,Kyoto`,
+    /// `59.9N,30.3E`, or `59.9N,30.3E,St. Petersburg` to name its town without a lookup.
+    /// `-DebugChosenPlace` adds a zone and a name, as in `35.0N,135.8E,Asia/Tokyo,Kyoto`,
     /// `-DebugPane` is `timeline` or `details`, `-DebugSheet` is `location` or `calendar`, and the
     /// watch's `-DebugCard` is `summary`, `morning`, `evening` or `details`.
     init(arguments: [String: Any] = [:], timeZone: TimeZone = .current) {
@@ -88,7 +91,9 @@ final class DebugSettings {
         scenario = (arguments["DebugScenario"] as? String).flatMap(MockScenario.init(rawValue:))
         weatherMode = (arguments["DebugWeather"] as? String).flatMap(WeatherMode.init(rawValue:)) ?? .live
         nowOverride = (arguments["DebugNow"] as? String).flatMap { Self.localDate(from: $0, in: timeZone) }
-        placeOverride = (arguments["DebugPlace"] as? String).flatMap(Self.place(from:))
+        let pinned = (arguments["DebugPlace"] as? String)?.split(separator: ",", maxSplits: 2).map(String.init) ?? []
+        placeOverride = Self.place(from: pinned.prefix(2).joined(separator: ","))
+        placeOverrideTown = pinned.dropFirst(2).first?.trimmingCharacters(in: .whitespaces)
         chosenPlace = (arguments["DebugChosenPlace"] as? String).flatMap(Self.chosenPlace(from:))
         opensPanelOnLaunch = (arguments["DebugPanel"] as? String).map(Self.isTrue) ?? false
         #if os(iOS)

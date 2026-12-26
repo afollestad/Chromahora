@@ -32,7 +32,6 @@ struct ChromahoraApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
-        placeNames = PlaceNames(search: placeSearch)
         let provider = SunriseSunsetProvider(cache: cache)
         let placeProvider = DevicePlaceProvider(source: CoreLocationSource())
         let forecastCache = ForecastCache()
@@ -46,10 +45,12 @@ struct ChromahoraApp: App {
         self.provider = DebugSolarDayProvider(base: provider, settings: debug)
         self.placeProvider = DebugPlaceProvider(base: placeProvider, settings: debug)
         self.weatherProvider = DebugWeatherProvider(base: weatherProvider, settings: debug)
+        placeNames = PlaceNames(search: placeSearch, settings: debug)
         #else
         self.provider = provider
         self.placeProvider = placeProvider
         self.weatherProvider = weatherProvider
+        placeNames = PlaceNames(search: placeSearch)
         #endif
     }
 

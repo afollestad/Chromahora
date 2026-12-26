@@ -76,7 +76,7 @@ watch_app_path="$products/Debug-watchsimulator/ChromahoraWatch.app"
 # San Francisco on the day the snapshots show, with the mock weather, so every run shows the
 # same sky. The app runs in the place's zone, which `-DebugNow` and the days' windows read, so
 # the times are San Francisco's whatever the host's zone.
-place="37.8N,122.4W"
+place="37.8N,122.4W,San Francisco"
 place_zone="America/Los_Angeles"
 day="2026-09-16"
 
@@ -133,7 +133,8 @@ trap restore EXIT
 
 # Launches `$bundle_id` on simulator `$1` with the place's clock at `$2`, as `HH:MM`, passing the
 # rest as launch arguments after the shared ones. `SIMCTL_CHILD_TZ` puts the app in the place's
-# zone, and `-DebugPlace` puts the device there without asking for its location.
+# zone, and `-DebugPlace` puts the device there without asking for its location or its town, which
+# a slow answer would leave out of a shot.
 launch() {
   local udid=$1 time=$2
   shift 2

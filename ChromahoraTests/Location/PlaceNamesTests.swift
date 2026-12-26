@@ -19,6 +19,14 @@ struct PlaceNamesTests {
         PlaceNames(search: search, defaults: defaults)
     }
 
+    /// Looks the device up, which stores or forgets its place before the app asks for its town.
+    private func locate(_ update: LocationUpdate) async throws {
+        let source = StubLocationSource()
+        source.script = [update]
+        let provider = DevicePlaceProvider(source: source, fallback: StubPlaceProvider(), defaults: defaults) { _ in }
+        _ = try await provider.currentPlace(in: .gmt)
+    }
+
     @Test func aPlaceIsLookedUpOnce() async {
         let names = makeNames()
         #expect(names.name(for: sanFrancisco) == nil)
@@ -31,7 +39,8 @@ struct PlaceNamesTests {
     }
 
     /// The widgets read the stored town without a lookup of their own, for its cell alone.
-    @Test func theStoredTownNamesOnlyItsOwnCell() async {
+    @Test func theStoredTownNamesOnlyItsOwnCell() async throws {
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
         await makeNames().load(sanFrancisco)
 
         #expect(StoredPlaceName.name(for: Place(latitude: 37.79, longitude: -122.41, source: .device), in: defaults) == "San Francisco")
@@ -93,7 +102,8 @@ struct PlaceNamesTests {
     }
 
     /// A relaunch names the last place at once, even offline.
-    @Test func theLastNameOutlivesARelaunch() async {
+    @Test func theLastNameOutlivesARelaunch() async throws {
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
         await makeNames().load(sanFrancisco)
         search.error = StubError()
 
@@ -109,8 +119,10 @@ struct PlaceNamesTests {
         search.holdsResponses = true
         var requests = search.heldRequests.makeAsyncIterator()
 
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
         let left = Task { await names.load(sanFrancisco) }
         let leftRequest = try #require(await requests.next())
+        try await locate(.fix(latitude: 37.8, longitude: -122.2))
         let newest = Task { await names.load(oakland) }
         let newestRequest = try #require(await requests.next())
         newestRequest.answer("Oakland")
@@ -123,17 +135,39 @@ struct PlaceNamesTests {
     }
 
     /// The widgets read the stored town, so going out and back home stores home's again.
-    @Test func aTownAlreadyKnownIsStoredOnReturn() async {
+    @Test func aTownAlreadyKnownIsStoredOnReturn() async throws {
         let names = makeNames()
         let oakland = Place(latitude: 37.8, longitude: -122.2, source: .device)
 
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
         await names.load(sanFrancisco)
         search.townName = "Oakland"
+        try await locate(.fix(latitude: 37.8, longitude: -122.2))
         await names.load(oakland)
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
         await names.load(sanFrancisco)
 
         #expect(StoredPlaceName.name(for: sanFrancisco, in: defaults) == "San Francisco")
         #expect(search.townNameRequests == [sanFrancisco, oakland])
+    }
+
+    /// Turning location off forgets the stored town. A lookup still out mustn't bring it back, nor
+    /// a place still on screen, as in a zone with no city to show instead.
+    @Test func aTownIsntStoredAfterLocationIsTurnedOff() async throws {
+        let names = makeNames()
+        search.holdsResponses = true
+        var requests = search.heldRequests.makeAsyncIterator()
+
+        try await locate(.fix(latitude: 37.8, longitude: -122.4))
+        let looking = Task { await names.load(sanFrancisco) }
+        let request = try #require(await requests.next())
+        try await locate(.denied)
+        request.answer("San Francisco")
+        await looking.value
+        #expect(StoredPlaceName.read(from: defaults) == nil)
+
+        await names.load(sanFrancisco)
+        #expect(StoredPlaceName.read(from: defaults) == nil)
     }
 
     /// Each finished location lookup restarts the view's naming task, cancelling the one before.

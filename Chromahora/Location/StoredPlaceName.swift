@@ -42,4 +42,8 @@ nonisolated struct StoredPlaceName: Codable, Equatable, Sendable {
             defaults.set(data, forKey: Self.storageKey)
         }
     }
+
+    static func remove(from defaults: UserDefaults) {
+        defaults.removeObject(forKey: storageKey)
+    }
 }

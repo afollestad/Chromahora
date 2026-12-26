@@ -30,16 +30,13 @@ final class PlaceNames {
     /// runs in a task no caller owns, so a caller cancelled as the place's lookup restarts
     /// doesn't throw away the answer the next caller waits for.
     @ObservationIgnored private var lookups: [PlaceCell: Task<Lookup, Never>] = [:]
-    /// The device's newest place, whose name alone is kept for the next launch, so a slower
-    /// lookup for a place the device has left can't replace it.
-    @ObservationIgnored private var latestCell: PlaceCell?
     private let search: any PlaceSearch
     private let defaults: UserDefaults?
     /// Waits out `lookupTimeout`, and tests replace it so they never wait for real.
     private let sleep: @Sendable (Duration) async throws -> Void
 
-    /// Nil `defaults` keeps names only in memory, for previews and snapshots. The shared
-    /// defaults otherwise, where the widgets read the name too.
+    /// Nil `defaults` keeps names only in memory. The shared defaults otherwise, where the widgets
+    /// read the name too.
     init(
         search: any PlaceSearch,
         defaults: UserDefaults? = AppGroup.defaults,
@@ -69,7 +66,6 @@ final class PlaceNames {
             return
         }
         let cell = PlaceCell(place)
-        latestCell = cell
         if let name = names[cell] {
             // Another place's name may have been stored since.
             store(name, for: cell)
@@ -89,9 +85,7 @@ final class PlaceNames {
         switch found {
         case .named(let name):
             names[cell] = name
-            if cell == latestCell {
-                store(name, for: cell)
-            }
+            store(name, for: cell)
         case .townless:
             townless.insert(cell)
         case .failed:
@@ -99,8 +93,11 @@ final class PlaceNames {
         }
     }
 
+    /// Keeps the name for the next launch and the widgets, only while it's for where the last fix
+    /// put the device. A slow lookup can finish after the device has moved on, or after turning
+    /// location off has forgotten the fix and its town.
     private func store(_ name: String, for cell: PlaceCell) {
-        if let defaults {
+        if let defaults, DevicePlaceProvider.lastFixPlace(in: defaults).map(PlaceCell.init) == cell {
             StoredPlaceName(cell: cell, name: name).write(to: defaults)
         }
     }

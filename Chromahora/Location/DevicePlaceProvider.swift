@@ -29,8 +29,8 @@ protocol LocationSource {
 /// Without a fix, it falls back to the last fix taken in the same time zone, then to the
 /// time zone's city. Fixes from another zone are skipped, since `tz` windowing would
 /// then describe a day that isn't the one on the device's clock. Denied location forgets the
-/// last fix, since a place the person has since withheld mustn't go on standing in for the
-/// device, nor on to the services asked about it.
+/// last fix and its town, since a place the person has since withheld mustn't go on standing in
+/// for the device, nor on to the services asked about it.
 struct DevicePlaceProvider: PlaceProvider {
     /// Once permission is settled, how long the app waits for a fix before falling back.
     static let fixTimeout: Duration = .seconds(10)
@@ -76,6 +76,11 @@ struct DevicePlaceProvider: PlaceProvider {
         abs(takenAt.timeIntervalSinceNow) < freshness
     }
 
+    /// Where the last fix put the device, whatever zone it was in.
+    static func lastFixPlace(in defaults: UserDefaults) -> Place? {
+        storedFix(in: defaults)?.place
+    }
+
     func lastKnownPlace(in timeZone: TimeZone) -> Place? {
         storedFix(in: timeZone)?.place ?? fallback.lastKnownPlace(in: timeZone)
     }
@@ -119,7 +124,7 @@ struct DevicePlaceProvider: PlaceProvider {
     }
 
     #if DEBUG
-    /// Drops the stored fix, for the debug drawer.
+    /// Drops the stored fix and its town, for the debug drawer.
     func forgetLastFix() {
         forget()
     }
@@ -179,15 +184,15 @@ struct DevicePlaceProvider: PlaceProvider {
 
     /// Whether the device was in another zone when the stored fix was taken.
     private func hasChangedZone(to timeZone: TimeZone) -> Bool {
-        storedFix().map { $0.timeZone != timeZone.identifier } ?? false
+        Self.storedFix(in: defaults).map { $0.timeZone != timeZone.identifier } ?? false
     }
 
     private func storedFix(in timeZone: TimeZone) -> StoredFix? {
-        storedFix().flatMap { $0.timeZone == timeZone.identifier ? $0 : nil }
+        Self.storedFix(in: defaults).flatMap { $0.timeZone == timeZone.identifier ? $0 : nil }
     }
 
-    private func storedFix() -> StoredFix? {
-        defaults.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode(StoredFix.self, from: $0) }
+    private static func storedFix(in defaults: UserDefaults) -> StoredFix? {
+        defaults.data(forKey: storageKey).flatMap { try? JSONDecoder().decode(StoredFix.self, from: $0) }
     }
 
     private func store(_ place: Place, takenAt: Date, in timeZone: TimeZone) {
@@ -198,5 +203,6 @@ struct DevicePlaceProvider: PlaceProvider {
 
     private func forget() {
         defaults.removeObject(forKey: Self.storageKey)
+        StoredPlaceName.remove(from: defaults)
     }
 }

@@ -67,13 +67,15 @@ struct DevicePlaceProviderTests {
     }
 
     /// A place the person has since withheld mustn't go on standing in for the device.
-    @Test func deniedForgetsTheLastFix() async throws {
+    @Test func deniedForgetsTheLastFixAndItsTown() async throws {
         source.script = [.fix(latitude: 37.77, longitude: -122.42)]
         _ = try await makeProvider().currentPlace(in: chicago)
+        StoredPlaceName(cell: PlaceCell(sanFrancisco), name: "San Francisco").write(to: defaults)
 
         source.script = [.denied]
         #expect(try await makeProvider().currentPlace(in: chicago) == timeZoneCity)
         #expect(makeProvider().lastKnownPlace(in: chicago) == timeZoneCity)
+        #expect(StoredPlaceName.read(from: defaults) == nil)
     }
 
     /// No fix in time says nothing about permission, so the last fix in the zone stands.
