@@ -81,6 +81,7 @@ struct DayTimeline: View {
         let skyStops = SkyGradient.stops(for: day)
         // Here rather than in the overlay, which lays out every label twice, for the glass and its cutout.
         let phaseSessions = PhotoOutlook.labelSessions(on: day, hours: hours)
+        let focusOffset = contentHeight * day.fraction(of: day.focusDate(now: now))
         ScrollViewReader { proxy in
             ScrollView {
                 ZStack {
@@ -116,7 +117,7 @@ struct DayTimeline: View {
                     Color.clear
                         .frame(height: 1)
                         .id(focusAnchorID)
-                        .padding(.top, contentHeight * day.fraction(of: day.focusDate(now: now)))
+                        .padding(.top, focusOffset)
                 }
                 .overlay(alignment: .top) {
                     // The same for the time the day panel last asked for.
@@ -130,7 +131,7 @@ struct DayTimeline: View {
                 // the focus still uses the whole screen, and the sky continued in the
                 // background fills it, so time stays proportional.
                 .padding(.top, topClearance)
-                .padding(.bottom, safeAreaInsets.bottom + Self.edgeClearance)
+                .padding(.bottom, bottomClearance)
             }
             // The day before opens at its end from its first layout. Scrolling there once it appears
             // would move its sky copy mid-push, outside the push's animation, and leave the copy
@@ -158,6 +159,16 @@ struct DayTimeline: View {
                 edgePull = nil
                 withAnimation(reduceMotion ? nil : .default) {
                     proxy.scrollTo(focusAnchorID, anchor: .center)
+                }
+            }
+            // A scroll view keeps its top in place as its height changes, so turning the phone would
+            // leave Now off the bottom, and `defaultScrollAnchor` for `.sizeChanges` does nothing here.
+            // Another day's top may be the midnight it was pulled in from.
+            .onScrollGeometryChange(for: Viewport.self) { geometry in
+                Viewport(height: geometry.containerSize.height, focusY: topClearance + focusOffset - geometry.visibleRect.minY)
+            } action: { old, new in
+                if day.contains(now), old.height != new.height, let anchor = anchorKeepingFocus(from: old, to: new) {
+                    proxy.scrollTo(focusAnchorID, anchor: anchor)
                 }
             }
             // Today on another day scrolls once that day loads, through the change above.
@@ -240,6 +251,22 @@ struct DayTimeline: View {
         safeAreaInsets.top + Self.edgeClearance
     }
 
+    private var bottomClearance: CGFloat {
+        safeAreaInsets.bottom + Self.edgeClearance
+    }
+
+    /// Where to scroll the focus to so it stays as far down the screen, clear of the bars, or nil if it wasn't showing.
+    private func anchorKeepingFocus(from old: Viewport, to new: Viewport) -> UnitPoint? {
+        // By the old screen alone, since the bars' insets may already be the new one's.
+        guard old.height > 0, 0...old.height ~= old.focusY else {
+            return nil
+        }
+        let y = min(old.focusY * new.height / old.height, new.height - bottomClearance)
+        // Less the scroll target's one point, which `scrollTo` lines up by the same anchor. Left in,
+        // the focus would creep up with each step of an iPad window's resize.
+        return UnitPoint(x: 0.5, y: max(y, topClearance) / (new.height - 1))
+    }
+
     /// The sky scrolled to a point on screen, such as behind the title or the sources button,
     /// from the day's gradient `stops`.
     private func sky(atGlobalY globalY: CGFloat, in geometry: ScrollGeometry, stops: [Gradient.Stop]) -> Color {
@@ -274,6 +301,12 @@ struct DayTimeline: View {
 }
 
 extension DayTimeline {
+    /// The timeline's height on screen, and its focus's distance from the top of it.
+    private struct Viewport: Equatable {
+        let height: CGFloat
+        let focusY: CGFloat
+    }
+
     /// Where the view opens: on its focus, or for a page pulled in from the day before or
     /// after, at the end that meets the day it left.
     enum Opening {
