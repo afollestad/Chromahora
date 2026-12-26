@@ -37,6 +37,11 @@ extension SnapshotTests {
         try await assertScreenSnapshot(of: complications(at: time(18, 30)))
     }
 
+    /// Golden hour began before midnight, where the run starts, so the circle says "Now" with no ring.
+    @Test func complicationsDuringGoldenHourPastMidnight() async throws {
+        try await assertScreenSnapshot(of: complications(at: time(month: 6, day: 21, 1), scenario: .goldenNight))
+    }
+
     /// The day's golden and blue hours are over, so the next is tomorrow morning's blue hour.
     @Test func complicationsAfterDark() async throws {
         try await assertScreenSnapshot(of: complications(at: time(22)))

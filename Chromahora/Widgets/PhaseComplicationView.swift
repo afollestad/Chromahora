@@ -150,7 +150,8 @@ struct PhaseComplicationView: View {
     /// The short name in the phase's color over its time, large, as a face's own complications
     /// show a reading. While a golden or blue hour is under way, where the run holds both its
     /// ends, a ring in the phase's color shows how much of it is left, moving on with the
-    /// timeline's entries, which come every quarter hour while the sky's color shifts.
+    /// timeline's entries, which come every quarter hour while the sky's color shifts. One
+    /// under way without a ring says "Now", since an end laid out like this would read as a start.
     @ViewBuilder
     private func circular(_ magicHour: DaySegment, isUnderWay: Bool, in run: DayRun) -> some View {
         if isUnderWay, magicHour.span == .range {
@@ -167,7 +168,7 @@ struct PhaseComplicationView: View {
             .gaugeStyle(.accessoryCircular)
             .tint(magicHour.phase.faceColor)
         } else {
-            let time = isUnderWay ? (magicHour.span.endsInRun ? magicHour.interval.end : nil) : magicHour.interval.start
+            let start = isUnderWay ? nil : magicHour.interval.start
             circularDisc { width in
                 // Overlaps the rows' leading, which would push the name and AM or PM into the curve.
                 VStack(spacing: width * -0.03) {
@@ -175,9 +176,9 @@ struct PhaseComplicationView: View {
                         .font(.system(size: width * Self.circularLabelShare, weight: .semibold))
                         .foregroundStyle(magicHour.phase.faceColor)
                         .widgetAccentable()
-                    Text(time.map(run.clockText) ?? "Now")
+                    Text(start.map(run.clockText) ?? "Now")
                         .font(.system(size: width * Self.circularReadingShare, weight: .semibold, design: .rounded))
-                    if let dayHalf = time.flatMap(run.dayHalfText) {
+                    if let dayHalf = start.flatMap(run.dayHalfText) {
                         Text(dayHalf)
                             .font(.system(size: width * Self.circularLabelShare, weight: .semibold))
                             .foregroundStyle(.secondary)
