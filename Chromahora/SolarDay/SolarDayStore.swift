@@ -55,8 +55,7 @@ final class SolarDayStore {
     /// is matched against it, so another place's forecast never marks the day still shown.
     private(set) var shownPlace: Place?
     private(set) var reloadCount = 0
-    /// Keys the view's locate task, so `reload()` can locate again when there's no place, a time
-    /// zone change can locate in the new zone, and choosing a place cancels a lookup still out.
+    /// Keys the view's locate task, so raising it cancels a lookup still out and runs `locate()` again.
     private(set) var locateCount = 0
     /// Counts lookups that finished, found or not. Weather waits for one, so it never spends
     /// a request on the stored place the device may have left.
@@ -177,12 +176,21 @@ final class SolarDayStore {
     /// place's day under the device's title.
     func useCurrentLocation(now: Date) {
         guard isPlaceChosen else {
+            locateAgain()
             return
         }
         moveCalendar(to: deviceTimeZone, now: now)
         place = placeProvider.lastKnownPlace(in: deviceTimeZone)
         state = place == nil ? .loading(nil) : .loading(state.day)
         locateCount += 1
+    }
+
+    /// Looks for the device again, unless a place is chosen. A lookup still out stays, since it
+    /// may be waiting on the permission prompt, which restarting it would take down.
+    func locateAgain() {
+        if isPlaceSettled, !isPlaceChosen {
+            locateCount += 1
+        }
     }
 
     /// Windows days to `timeZone` after the device's zone changes, as travel can while the app

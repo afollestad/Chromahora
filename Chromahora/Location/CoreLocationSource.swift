@@ -31,6 +31,48 @@ struct CoreLocationSource: LocationSource {
     }
 }
 
+extension CoreLocationSource {
+    /// Yields each time the app's location permission changes. Settings can change it beside the
+    /// app on an iPad, or on the phone for the watch, and the app never leaves the screen, so
+    /// nothing else tells it to look again.
+    static func permissionChanges() -> AsyncStream<Void> {
+        let (changes, continuation) = AsyncStream<Void>.makeStream()
+        let observer = PermissionObserver(continuation: continuation)
+        // Holds the observer, and its manager, until the listener stops.
+        continuation.onTermination = { _ in
+            Task { @MainActor in
+                observer.stop()
+            }
+        }
+        return changes
+    }
+}
+
+private final class PermissionObserver: NSObject, CLLocationManagerDelegate {
+    private let manager = CLLocationManager()
+    private let continuation: AsyncStream<Void>.Continuation
+    /// CoreLocation also reports the status once at the start, and again when only the accuracy changes.
+    private var status: CLAuthorizationStatus
+
+    init(continuation: AsyncStream<Void>.Continuation) {
+        self.continuation = continuation
+        status = manager.authorizationStatus
+        super.init()
+        manager.delegate = self
+    }
+
+    func stop() {
+        manager.delegate = nil
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus != status {
+            status = manager.authorizationStatus
+            continuation.yield()
+        }
+    }
+}
+
 private extension LocationUpdate {
     init(_ update: CLLocationUpdate) {
         if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {

@@ -193,16 +193,6 @@ struct SolarDayStorePlaceTests {
         #expect(store.state.day == nil)
     }
 
-    @Test func returningWhileAtTheDeviceChangesNothing() {
-        let store = makeStore()
-        let key = store.loadKey
-
-        store.useCurrentLocation(now: monday)
-
-        #expect(store.loadKey == key)
-        #expect(store.locateCount == 0)
-    }
-
     /// Travel while a place is chosen leaves the choice alone, and returning finds the device in its new zone.
     @Test func aZoneChangeWhileChosenKeepsThePlace() async throws {
         let tokyo = try zone("Asia/Tokyo")
@@ -235,6 +225,47 @@ struct SolarDayStorePlaceTests {
         store.useCurrentLocation(now: monday)
 
         #expect(store.calendar.timeZone == tokyo)
+    }
+
+    @Test func pickingTheDeviceAgainLooksForItAndKeepsTheDay() async {
+        let store = makeStore()
+        await store.locate()
+        let key = store.loadKey
+
+        store.useCurrentLocation(now: monday)
+
+        #expect(store.locateCount == 1)
+        #expect(store.loadKey == key)
+    }
+
+    // MARK: Permission changes
+
+    @Test func aPermissionChangeLooksAgainUnlessALookupIsOut() async throws {
+        places.holdsResponses = true
+        var requests = places.heldRequests.makeAsyncIterator()
+        let store = makeStore()
+        store.locateAgain()
+
+        let locating = Task { await store.locate() }
+        let request = try #require(await requests.next())
+        store.locateAgain()
+        #expect(store.locateCount == 0)
+
+        request.answer(MockPlaceProvider.sanFrancisco)
+        await locating.value
+        store.locateAgain()
+        #expect(store.locateCount == 1)
+    }
+
+    @Test func aPermissionChangeLeavesAChosenPlace() async {
+        let store = makeStore()
+        store.choose(kyoto, now: monday)
+        await store.locate()
+        let locateCount = store.locateCount
+
+        store.locateAgain()
+
+        #expect(store.locateCount == locateCount)
     }
 
     // MARK: Late lookups

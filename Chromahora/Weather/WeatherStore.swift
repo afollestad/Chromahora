@@ -12,8 +12,8 @@ import Observation
 /// shown and never reaches the screen. Days and sun times load separately, in `SolarDayStore`.
 @Observable
 final class WeatherStore {
-    /// What restarts a view's load: a finished location lookup, which launching and returning
-    /// to the app both run, and which choosing a place counts as, or a reload.
+    /// What restarts a view's load: a finished location lookup, which choosing a place counts as,
+    /// or a reload.
     struct Trigger: Hashable {
         let locatedCount: Int
         let reloadCount: Int

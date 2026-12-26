@@ -40,6 +40,11 @@ private struct DayLoading: ViewModifier {
                     await store.locate()
                 }
             }
+            .task {
+                for await _ in CoreLocationSource.permissionChanges() {
+                    store.locateAgain()
+                }
+            }
             .task(id: store.loadKey) {
                 await store.loadSelectedDay()
                 await store.loadAdjacentDays()
