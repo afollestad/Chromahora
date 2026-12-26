@@ -23,6 +23,13 @@ private struct DayLoading: ViewModifier {
         let locatedCount: Int
     }
 
+    /// Counts the time to the next refresh from the last load, and only on screen: a wait left
+    /// running in the background would end on return, before the lookup that places the device.
+    private struct RefreshTrigger: Hashable {
+        let isOnScreen: Bool
+        let load: WeatherStore.Trigger
+    }
+
     let store: SolarDayStore
     let weather: WeatherStore
     let placeNames: PlaceNames
@@ -63,11 +70,26 @@ private struct DayLoading: ViewModifier {
             // Waits for each location lookup, so no request goes to a stored place the device has
             // left, and only asks WeatherKit when its throttle allows. A reload while a lookup is out
             // waits for it too, and the lookup finishing loads the forecast.
-            .task(id: WeatherStore.Trigger(locatedCount: store.locatedCount, reloadCount: store.reloadCount)) {
-                if store.isPlaceSettled, scenePhase != .background {
-                    await weather.load(at: store.place, now: nowOverride ?? .now, calendar: store.calendar)
+            .task(id: weatherTrigger) {
+                if scenePhase != .background {
+                    await loadWeather()
                 }
             }
+            .task(id: RefreshTrigger(isOnScreen: scenePhase != .background, load: weatherTrigger)) {
+                if scenePhase != .background {
+                    await WeatherStore.refresh(load: loadWeather)
+                }
+            }
+    }
+
+    private var weatherTrigger: WeatherStore.Trigger {
+        WeatherStore.Trigger(locatedCount: store.locatedCount, reloadCount: store.reloadCount)
+    }
+
+    private func loadWeather() async {
+        if store.isPlaceSettled {
+            await weather.load(at: store.place, now: nowOverride ?? .now, calendar: store.calendar)
+        }
     }
 }
 

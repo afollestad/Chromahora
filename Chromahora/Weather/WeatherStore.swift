@@ -19,6 +19,10 @@ final class WeatherStore {
         let reloadCount: Int
     }
 
+    /// How often a forecast left on screen loads again. A little past the throttle's interval, or a
+    /// load that comes on time could find it a moment short of open and wait another.
+    static let refreshInterval: Duration = .seconds(ThrottledWeatherProvider.minimumInterval + 60)
+
     /// Every spell and hour in the forecast, which the timeline and the day's details filter to
     /// their day. Read through `spells(at:)` and `hours(at:)`, which check they're for the place on screen.
     private var forecast = Forecast()
@@ -40,6 +44,17 @@ final class WeatherStore {
     /// The hours, while they're for `place`, for the same reason.
     func hours(at place: Place?) -> [SkyHour] {
         place == self.place ? forecast.hours : []
+    }
+
+    /// Calls `load` after each `refreshInterval` until cancelled. Tests replace `sleep` so they
+    /// never wait for real.
+    static func refresh(
+        sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        load: () async -> Void
+    ) async {
+        while (try? await sleep(refreshInterval)) != nil {
+            await load()
+        }
     }
 
     /// Loads the forecast for `Forecast.window` in `calendar`, which is the day store's, so the

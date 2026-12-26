@@ -20,6 +20,7 @@ struct WeatherStoreTests {
     /// Mid-afternoon, so the window's start is distinguishable from now.
     private let now = Date(timeIntervalSince1970: 1_790_000_000)
     private let provider = StubWeatherProvider()
+    private let directory = TemporaryDirectory("WeatherStoreTests")
     private let chicago = Place(latitude: 41.85, longitude: -87.65, source: .device)
     private let sanFrancisco = MockPlaceProvider.sanFrancisco
 
@@ -158,6 +159,41 @@ struct WeatherStoreTests {
         request.answer(mock)
         await loading.value
         #expect(store.spells(at: sanFrancisco) == mock.spells)
+    }
+
+    /// Left on screen, the app asks again each time the throttle opens, never finding it a moment short.
+    @Test func eachRefreshAsksForANewForecast() async {
+        let clock = ManualClock(now)
+        let throttled = ThrottledWeatherProvider(base: provider, cache: ForecastCache(directory: directory.url)) { clock.now }
+        let store = WeatherStore(provider: throttled)
+        // The load that starts the wait makes its request a moment into it.
+        clock.now = now.addingTimeInterval(1)
+        await store.load(at: chicago, now: clock.now, calendar: calendar)
+        clock.now = now
+        var waits = 0
+
+        await WeatherStore.refresh { duration in
+            waits += 1
+            guard waits <= 3 else {
+                throw CancellationError()
+            }
+            clock.now += TimeInterval(duration.components.seconds)
+        } load: {
+            await store.load(at: chicago, now: clock.now, calendar: calendar)
+        }
+
+        #expect(provider.requestedPlaces.count == 4)
+        #expect(clock.now.timeIntervalSince(now) < 4 * ThrottledWeatherProvider.minimumInterval)
+    }
+
+    @Test func refreshingStopsWhenCancelled() async {
+        var loads = 0
+        let refreshing = Task { await WeatherStore.refresh { loads += 1 } }
+
+        refreshing.cancel()
+        await refreshing.value
+
+        #expect(loads == 0)
     }
 
     /// A relocation while a load is out: the old place's late answer isn't shown.
