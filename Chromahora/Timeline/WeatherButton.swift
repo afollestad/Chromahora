@@ -12,6 +12,7 @@ struct WeatherButton: View {
     let spell: WeatherSpell
     /// When the spell runs, as the timeline words it for the day.
     let range: String
+    let dayStart: Date
     /// Whether the spell starts in daylight or golden hour, which shows a sun rather than a moon.
     let inDaylight: Bool
     /// The scheme of the sky behind the capsule, which the overlay picks for every label.
@@ -54,6 +55,11 @@ struct WeatherButton: View {
             }
         }
         #endif
+        // A spell that runs past midnight keeps its button, which moves to the next day's start and can
+        // take an open popover off screen.
+        .onChange(of: dayStart) {
+            isPresented = false
+        }
     }
 
     /// The icon padded to fill its capsule, which the overlay also cuts out of the lines behind it.
@@ -91,8 +97,8 @@ struct WeatherButton: View {
 #Preview {
     let spells = WeatherSpell.mock()
     VStack {
-        WeatherButton(spell: spells[3], range: "3:00 – 5:00 PM", inDaylight: true, scheme: .light)
-        WeatherButton(spell: spells[2], range: "9:00 AM – 3:00 PM", inDaylight: true, scheme: .light, showsCloudCover: true)
+        WeatherButton(spell: spells[3], range: "3:00 – 5:00 PM", dayStart: .now, inDaylight: true, scheme: .light)
+        WeatherButton(spell: spells[2], range: "9:00 AM – 3:00 PM", dayStart: .now, inDaylight: true, scheme: .light, showsCloudCover: true)
     }
     .padding()
     .background(DayPhase.daylight.color)

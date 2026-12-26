@@ -54,6 +54,9 @@ struct ContentView: View {
                     onRetry: store.reload,
                     onPage: store.selectDay(offsetBy:from:)
                 )
+                .onChange(of: now(from: context.date)) { previous, current in
+                    store.advanceToToday(from: previous, to: current)
+                }
             }
         }
         .dayLoading(store: store, weather: weather, placeNames: placeNames, nowOverride: nowOverride)

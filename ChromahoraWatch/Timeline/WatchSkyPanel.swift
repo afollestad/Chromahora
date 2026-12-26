@@ -202,7 +202,13 @@ struct WatchSkyPanel: View {
         case .weather(let spell, let range, let inDaylight):
             switch style {
             case .glass:
-                WeatherButton(spell: spell, range: range, inDaylight: inDaylight, scheme: SkyGradient.labelScheme(over: sky))
+                WeatherButton(
+                    spell: spell,
+                    range: range,
+                    dayStart: day.dayStart,
+                    inDaylight: inDaylight,
+                    scheme: SkyGradient.labelScheme(over: sky)
+                )
             case .cutout:
                 WeatherButton.glyph(for: spell, inDaylight: inDaylight)
                     .background(Capsule())

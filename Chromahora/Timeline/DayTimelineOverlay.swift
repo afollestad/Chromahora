@@ -257,7 +257,14 @@ struct DayTimelineOverlay: View {
         case .weather(let spell, let range, let inDaylight):
             switch style {
             case .glass:
-                WeatherButton(spell: spell, range: range, inDaylight: inDaylight, scheme: scheme, showsCloudCover: showsCloudCover)
+                WeatherButton(
+                    spell: spell,
+                    range: range,
+                    dayStart: day.dayStart,
+                    inDaylight: inDaylight,
+                    scheme: scheme,
+                    showsCloudCover: showsCloudCover
+                )
             case .cutout:
                 WeatherButton.glyph(for: spell, inDaylight: inDaylight, showsCloudCover: showsCloudCover)
                     .background(Capsule())

@@ -308,9 +308,9 @@ final class SolarDayStore {
     }
 
     /// Selects today again once the clock passes midnight, if the selection was on the day
-    /// before, so a screen that stays open overnight, as the watch's does in memory, follows
-    /// today rather than stay on yesterday. A day paged to stays. Today shows at once if it's
-    /// held, as the neighbor `loadAdjacentDays()` loaded usually is.
+    /// before, so a screen kept open or in memory overnight follows today rather than stay on
+    /// yesterday. A day paged to stays. Today shows at once if it's held, as the neighbor
+    /// `loadAdjacentDays()` loaded usually is.
     ///
     /// `previous` is the time the screen last read as now.
     func advanceToToday(from previous: Date, to now: Date) {

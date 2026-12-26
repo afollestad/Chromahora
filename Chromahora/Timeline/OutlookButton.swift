@@ -28,6 +28,10 @@ struct OutlookButton<Label: View>: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .popoverContent()
         }
+        // Left open past midnight, it would show the next day's session, whose label is off screen.
+        .onChange(of: session.start) {
+            isPresented = false
+        }
     }
 }
 
