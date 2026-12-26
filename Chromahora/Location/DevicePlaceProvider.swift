@@ -94,8 +94,9 @@ struct DevicePlaceProvider: PlaceProvider {
         case .fix(let fix):
             let stored = storedFix(in: timeZone)
             // A widget's fix can come from CoreLocation's cache, older than one the app has since
-            // stored, and an older fix never replaces a newer one.
-            if let stored, let takenAt = stored.takenAt, fix.timestamp < takenAt {
+            // stored, and an older fix never replaces a newer one. A stored time later than now
+            // came from a clock since set back, so it says nothing.
+            if let stored, let takenAt = stored.takenAt, takenAt <= .now, fix.timestamp < takenAt {
                 return stored.place
             }
             // Measured from the stored place's center, not the last fix, so small moves can't add up.

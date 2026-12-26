@@ -99,6 +99,15 @@ struct DevicePlaceProviderTests {
         #expect(try await makeProvider().currentPlace(in: chicago) == Place(latitude: 37.34, longitude: -121.89, source: .device))
     }
 
+    /// A clock that ran ahead and was put right would otherwise hold the place until it caught up.
+    @Test func aFixStampedInTheFutureIsReplaced() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(3600))]
+        #expect(try await makeProvider().currentPlace(in: chicago) == sanFrancisco)
+
+        source.script = [.fix(latitude: 37.34, longitude: -121.89)]
+        #expect(try await makeProvider().currentPlace(in: chicago) == Place(latitude: 37.34, longitude: -121.89, source: .device))
+    }
+
     /// CoreLocation can answer first with a fix from before a flight.
     @Test func anOldFixGivesWayToANewOne() async throws {
         source.script = [
