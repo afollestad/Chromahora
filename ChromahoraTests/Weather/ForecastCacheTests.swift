@@ -168,8 +168,7 @@ struct ForecastCacheTests {
         #expect(await cache.record(for: record.key) == record)
     }
 
-    /// A record from before the hours carried total cloud, precipitation and wind, which the
-    /// outlook needs, reads as none, so the update costs one request.
+    /// An update that changes the record's shape costs one request.
     @Test func aRecordFromTheLastVersionReadsAsNoRecord() async throws {
         let cache = ForecastCache(directory: directory)
         await cache.store(record)

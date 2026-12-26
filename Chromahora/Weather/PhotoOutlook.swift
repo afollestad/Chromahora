@@ -460,7 +460,7 @@ nonisolated extension PhotoOutlook.Readings {
 
     /// How long `hour` shares with `interval`, or nil where they only touch or miss.
     private static func overlap(of hour: SkyHour, with interval: DateInterval) -> TimeInterval? {
-        hour.interval.intersection(with: interval).map(\.duration).flatMap { $0 > 0 ? $0 : nil }
+        hour.interval.overlap(with: interval)?.duration
     }
 
     /// The hour with the likeliest precipitation of a known type, the earliest of equals.

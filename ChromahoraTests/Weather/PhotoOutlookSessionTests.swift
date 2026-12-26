@@ -115,7 +115,8 @@ struct PhotoOutlookSessionTests {
     @Test func hoursAreWeightedByHowMuchOfTheSessionTheyCover() throws {
         func sky(at hour: Int, cover: Double) -> SkyHour {
             SkyHour(
-                date: time(hour), uvIndex: 0, lowCloud: cover, midCloud: cover, highCloud: cover, cloudCover: cover,
+                interval: DateInterval(start: time(hour), duration: SkyHour.duration), uvIndex: 0,
+                lowCloud: cover, midCloud: cover, highCloud: cover, cloudCover: cover,
                 visibility: 10_000, precipitation: nil, precipitationChance: 0, windSpeed: 0
             )
         }

@@ -18,10 +18,11 @@ struct CloudProfileTests {
         .mock(for: Date(timeIntervalSince1970: 1_790_000_000), calendar: calendar)
     }
 
-    /// An hour starting `hours` into the day, with `cover` of the sky covered.
-    private func hour(_ hours: Double, cover: Double) -> SkyHour {
+    /// An hour starting `hours` into the day, or the `share` of one that a forecast's end leaves,
+    /// with `cover` of the sky covered.
+    private func hour(_ hours: Double, share: Double = 1, cover: Double) -> SkyHour {
         SkyHour(
-            date: day.dayStart.addingTimeInterval(hours * SkyHour.duration),
+            interval: DateInterval(start: day.dayStart.addingTimeInterval(hours * SkyHour.duration), duration: share * SkyHour.duration),
             uvIndex: 0,
             lowCloud: 0,
             midCloud: 0,
@@ -72,19 +73,19 @@ struct CloudProfileTests {
     }
 
     /// Where the forecast stops at or past one of the day's ends, its last cover holds out to
-    /// the reach. In a zone half an hour off UTC, the hours at either midnight run past it.
+    /// the reach. The hours there are cut at midnight, as in Nepal, 45 minutes off the hour in UTC.
     @Test func coverHoldsPastAnEndWhereTheForecastStops() {
         let reach = CloudProfile.reach / SkyHour.duration
-        let profile = CloudProfile(day: day, hours: [hour(-0.5, cover: 0.4), hour(23.5, cover: 0.6)])
+        let profile = CloudProfile(day: day, hours: [hour(0, share: 0.75, cover: 0.4), hour(23.75, share: 0.25, cover: 0.6)])
 
         #expect(profile.runs.count == 2)
         #expect(profile.runs[0] == [
             .init(fraction: fraction(-reach), cover: 0.4),
-            .init(fraction: fraction(-0.5), cover: 0.4),
             .init(fraction: fraction(0), cover: 0.4),
-            .init(fraction: fraction(0.5), cover: 0.4)
+            .init(fraction: fraction(0.375), cover: 0.4),
+            .init(fraction: fraction(0.75), cover: 0.4)
         ])
-        #expect(profile.runs[1].map(\.fraction) == [fraction(23.5), fraction(24), fraction(24.5), fraction(24 + reach)])
+        #expect(profile.runs[1].map(\.fraction) == [fraction(23.75), fraction(23.875), fraction(24), fraction(24 + reach)])
     }
 
     /// A run that stops short of the day's ends leaves its gap there too.

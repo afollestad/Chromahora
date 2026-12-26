@@ -53,7 +53,7 @@ extension SnapshotTests {
         let now = try time(month: 12, day: 21, 12)
         let sunless = SkyHour.mock(for: now).map { hour in
             SkyHour(
-                date: hour.date,
+                interval: hour.interval,
                 uvIndex: 0,
                 lowCloud: hour.lowCloud,
                 midCloud: hour.midCloud,

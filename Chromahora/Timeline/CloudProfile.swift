@@ -42,7 +42,7 @@ nonisolated struct CloudProfile: Equatable, Sendable {
             Point(fraction: day.fraction(of: date, clamped: false), cover: min(max(hour.cloudCover, 0), 1))
         }
         var points = runs.map { run in
-            let middles = run.map { point(at: $0.date.addingTimeInterval(SkyHour.duration / 2), $0) }
+            let middles = run.map { point(at: $0.date.addingTimeInterval($0.interval.duration / 2), $0) }
             guard let first = run.first, let last = run.last else {
                 return middles
             }

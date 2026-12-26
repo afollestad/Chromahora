@@ -99,7 +99,7 @@ nonisolated struct WeatherSpell: Identifiable, Equatable, Codable, Sendable {
     static let likelyChance = 0.5
 
     let condition: SkyCondition
-    let interval: DateInterval
+    var interval: DateInterval
     /// The highest hourly chance of precipitation. The chance of any across the spell is at least this.
     let precipitationChance: Double
     /// The mean share of the sky covered, from 0 to 1.

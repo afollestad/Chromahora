@@ -5,12 +5,13 @@
 
 import Foundation
 
-/// One forecast hour's light and sky readings, starting at `date`. Kept hour by hour, apart
-/// from the spells that fold hours together, since the day's details read single moments.
+/// One forecast hour's light and sky readings. Kept hour by hour, apart from the spells that
+/// fold hours together, since the day's details read single moments.
 nonisolated struct SkyHour: Codable, Equatable, Sendable {
     static let duration: TimeInterval = 60 * 60
 
-    let date: Date
+    /// The hour, or what's left of it where the forecast's start or end cuts into it.
+    var interval: DateInterval
     /// On the WHO's scale, which runs from 0 at night to 11 and up.
     let uvIndex: Int
     /// The share of the sky covered by cloud below 1,800 m, from 0 to 1.
@@ -31,9 +32,7 @@ nonisolated struct SkyHour: Codable, Equatable, Sendable {
     /// The sustained wind, in meters per second.
     let windSpeed: Double
 
-    var interval: DateInterval {
-        DateInterval(start: date, duration: Self.duration)
-    }
+    var date: Date { interval.start }
 
     /// Whether any of the hour falls on `day`. In a zone offset by half an hour from UTC, the
     /// hours at either midnight fall on two days.
@@ -74,8 +73,14 @@ nonisolated struct SkyHour: Codable, Equatable, Sendable {
         }
     }
 
-    /// The hour of `hours` whose span holds `date`. WeatherKit's hours start on the hour in UTC,
-    /// so in a zone offset by half an hour, a local hour's readings come from two of them.
+    /// When the forecast hour holding `date` starts. WeatherKit's hours start on the hour in UTC,
+    /// so midnight falls inside one in a zone offset by half an hour.
+    static func start(ofHourContaining date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / duration).rounded(.down) * duration)
+    }
+
+    /// The hour of `hours` whose span holds `date`. In a zone offset by half an hour from UTC, a
+    /// local hour's readings come from two of them.
     static func hour(containing date: Date, in hours: [SkyHour]) -> SkyHour? {
         hours.first { $0.date <= date && date < $0.interval.end }
     }
@@ -107,7 +112,7 @@ nonisolated extension SkyHour {
                 rain: Double? = nil, wind: Double = 1
             ) -> SkyHour {
                 SkyHour(
-                    date: date,
+                    interval: DateInterval(start: date, duration: duration),
                     uvIndex: uvIndex[hour],
                     lowCloud: low,
                     midCloud: mid,

@@ -15,8 +15,12 @@ import WeatherKit
 struct WeatherKitProvider: WeatherProvider {
     func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
         let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
-        let hours = try await WeatherService.shared.weather(for: location, including: .hourly(startDate: start, endDate: end))
-        return Forecast(spells: WeatherSpell.spells(from: hours.map(WeatherHour.init)), hours: hours.map(SkyHour.init))
+        // WeatherKit leaves out an hour already under way at the start, which rating the small hours needs.
+        let hours = try await WeatherService.shared.weather(
+            for: location,
+            including: .hourly(startDate: SkyHour.start(ofHourContaining: start), endDate: end)
+        )
+        return Forecast(weather: hours.map(WeatherHour.init), sky: hours.map(SkyHour.init), within: DateInterval(start: start, end: end))
     }
 
     /// WeatherKit's legal attribution as text, which it offers for screens that can't open its
@@ -30,7 +34,7 @@ private extension SkyHour {
     init(_ hour: HourWeather) {
         let clouds = hour.cloudCoverByAltitude
         self.init(
-            date: hour.date,
+            interval: DateInterval(start: hour.date, duration: Self.duration),
             uvIndex: hour.uvIndex.value,
             lowCloud: clouds.low,
             midCloud: clouds.medium,

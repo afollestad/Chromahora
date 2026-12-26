@@ -22,7 +22,7 @@ struct SkyHourTests {
     /// An hour starting `hours` into the mock's day.
     private func hour(_ hours: Double, uvIndex: Int = 0) -> SkyHour {
         SkyHour(
-            date: day.dayStart.addingTimeInterval(hours * SkyHour.duration),
+            interval: DateInterval(start: day.dayStart.addingTimeInterval(hours * SkyHour.duration), duration: SkyHour.duration),
             uvIndex: uvIndex,
             lowCloud: 0,
             midCloud: 0,
@@ -42,6 +42,12 @@ struct SkyHourTests {
         #expect(SkyHour.hour(containing: hours[1].date, in: hours) == hours[1])
         #expect(SkyHour.hour(containing: hours[1].date.addingTimeInterval(-1), in: hours) == hours[0])
         #expect(SkyHour.hour(containing: hours[1].interval.end, in: hours) == nil)
+    }
+
+    /// On the hour, and 30 and 15 minutes into it, as midnight falls in India and Nepal.
+    @Test(arguments: [(14_400, 14_400), (66_600, 64_800), (65_700, 64_800)])
+    func hoursStartOnTheHourInUTC(date: TimeInterval, start: TimeInterval) {
+        #expect(SkyHour.start(ofHourContaining: Date(timeIntervalSince1970: date)) == Date(timeIntervalSince1970: start))
     }
 
     /// In a zone half an hour off UTC, an hour that starts before midnight still reaches the day.

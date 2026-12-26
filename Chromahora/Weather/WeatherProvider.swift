@@ -19,7 +19,39 @@ nonisolated struct Forecast: Codable, Equatable, Sendable {
     /// each can answer from the other's request.
     static func window(at now: Date, calendar: Calendar) -> DateInterval? {
         let start = calendar.startOfDay(for: now)
-        return calendar.date(byAdding: .day, value: days, to: start).map { DateInterval(start: start, end: $0) }
+        // A day that starts at 1 AM, as Santiago's does when its clocks skip midnight, would put
+        // the end at 1 AM too, an hour into the day after.
+        return calendar.date(byAdding: .day, value: days, to: start).map { DateInterval(start: start, end: calendar.startOfDay(for: $0)) }
+    }
+}
+
+nonisolated extension Forecast {
+    /// The forecast for `window` that `weather` and `sky`, two readings of the same hours, make.
+    ///
+    /// The first and last hours can run past the window. They're cut there, or a day with no other
+    /// weather would show a sliver of it.
+    init(weather: [WeatherHour], sky: [SkyHour], within window: DateInterval) {
+        spells = WeatherSpell.spells(from: weather).compactMap { spell in
+            spell.interval.overlap(with: window).map { interval in
+                var spell = spell
+                spell.interval = interval
+                return spell
+            }
+        }
+        hours = sky.compactMap { hour in
+            hour.interval.overlap(with: window).map { interval in
+                var hour = hour
+                hour.interval = interval
+                return hour
+            }
+        }
+    }
+}
+
+nonisolated extension DateInterval {
+    /// The time this shares with `other`, or nil where they only touch or miss.
+    func overlap(with other: DateInterval) -> DateInterval? {
+        intersection(with: other).flatMap { $0.duration > 0 ? $0 : nil }
     }
 }
 
