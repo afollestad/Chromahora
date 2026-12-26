@@ -171,6 +171,25 @@ struct SkyLoaderTests {
         await requests.next()?.answer(Forecast())
     }
 
+    @Test func entriesDropAForecastADayOld() async throws {
+        let now = try time(16, 30)
+        let weatherEnd = now.addingTimeInterval(37 * 60)
+        weather.forecast = Forecast(spells: WeatherSpell.mock(for: now, calendar: calendar), hours: SkyHour.mock(for: now, calendar: calendar))
+        weather.askedAt = weatherEnd.addingTimeInterval(-24 * 60 * 60)
+
+        let entries = await makeLoader().timeline(now: now, withWeather: true).entries
+
+        #expect(entries.contains { $0.date == weatherEnd })
+        for entry in entries {
+            guard case .loaded(let content) = entry.state else {
+                Issue.record("No sun times at \(entry.date)")
+                continue
+            }
+            #expect(content.spells.isEmpty == (entry.date >= weatherEnd))
+            #expect(content.hours.isEmpty == (entry.date >= weatherEnd))
+        }
+    }
+
     @Test func aTimelineReloadsAfterTheInterval() async throws {
         let now = try time(16, 30)
 

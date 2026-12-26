@@ -24,9 +24,9 @@ final class WeatherStore {
     static let refreshInterval: Duration = .seconds(ThrottledWeatherProvider.minimumInterval + 60)
 
     /// Every spell and hour in the forecast, which the timeline and the day's details filter to
-    /// their day. Read through `spells(at:)` and `hours(at:)`, which check they're for the place on screen.
-    private var forecast = Forecast()
-    /// Where `forecast` is for.
+    /// their day. Read through `spells(at:now:)` and `hours(at:now:)`, which check it may show.
+    private var shown: ForecastRecord.Answer?
+    /// Where `shown` is for.
     private var place: Place?
 
     private let provider: any WeatherProvider
@@ -35,15 +35,24 @@ final class WeatherStore {
         self.provider = provider
     }
 
-    /// The spells, while they're for `place`, the place of the day on screen. A new place's
-    /// forecast can arrive before its day, and another place's spells mustn't mark the old one.
-    func spells(at place: Place?) -> [WeatherSpell] {
-        place == self.place ? forecast.spells : []
+    /// The spells to show at `place`, the place of the day on screen.
+    func spells(at place: Place?, now: Date) -> [WeatherSpell] {
+        forecast(at: place, now: now).spells
     }
 
-    /// The hours, while they're for `place`, for the same reason.
-    func hours(at place: Place?) -> [SkyHour] {
-        place == self.place ? forecast.hours : []
+    /// The hours to show at `place`, the place of the day on screen.
+    func hours(at place: Place?, now: Date) -> [SkyHour] {
+        forecast(at: place, now: now).hours
+    }
+
+    /// Empty for another place, since a new one's forecast can arrive before its day and mustn't
+    /// mark the old one, and past `ForecastCache.retention`, since the app can stay in memory for days.
+    /// `now` is the real time, never the debug drawer's, since `askedAt` is.
+    private func forecast(at place: Place?, now: Date) -> Forecast {
+        guard place == self.place, let shown, !ForecastCache.isExpired(shown.askedAt, at: now) else {
+            return Forecast()
+        }
+        return shown.forecast
     }
 
     /// Calls `load` after each `refreshInterval` until cancelled. Tests replace `sleep` so they
@@ -64,7 +73,7 @@ final class WeatherStore {
     func load(at place: Place?, now: Date, calendar: Calendar) async {
         if place != self.place {
             self.place = place
-            forecast = Forecast()
+            shown = nil
         }
         guard let place else {
             return
@@ -72,13 +81,15 @@ final class WeatherStore {
         guard let window = Forecast.window(at: now, calendar: calendar) else {
             return
         }
-        if forecast == Forecast(), let last = await provider.lastForecast(at: place), place == self.place, forecast == Forecast() {
-            forecast = last
+        // Another window's can be newer, and what's shown too old by now.
+        if let last = await provider.lastForecast(at: place), place == self.place,
+           last.askedAt > shown?.askedAt ?? .distantPast {
+            shown = last
         }
         do {
-            let forecast = try await provider.forecast(from: window.start, to: window.end, at: place)
+            let answer = try await provider.forecast(from: window.start, to: window.end, at: place)
             if place == self.place {
-                self.forecast = forecast
+                shown = answer
             }
         } catch {
             // Weather only adds to the timeline, so a failure keeps what's shown.

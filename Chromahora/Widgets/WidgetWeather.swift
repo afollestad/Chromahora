@@ -40,37 +40,36 @@ final class WidgetWeather: WeatherProvider {
         self.sleep = sleep
     }
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
-        // Whatever window it was for: a recent one reaches days past the two the widgets show, and
-        // an old one still beats none.
-        let answered = [await appCache.lastAnswer(at: place), await widgetCache.lastAnswer(at: place)]
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
+        // Whatever window it was for, since any still kept reaches days past the two the widgets show.
+        let asked = now()
+        let answered = [await appCache.lastAnswer(at: place, now: asked), await widgetCache.lastAnswer(at: place, now: asked)]
             .compactMap(\.self)
             .max { $0.askedAt < $1.askedAt }
         guard let answered else {
             return try await throttled.forecast(from: start, to: end, at: place)
         }
-        let last = answered.forecast
-        if abs(now().timeIntervalSince(answered.askedAt)) < Self.interval {
-            return last
+        if abs(asked.timeIntervalSince(answered.askedAt)) < Self.interval {
+            return answered
         }
-        // A request that fails, waits on a failure, or takes past `patience` leaves the last answer,
-        // however old, as the app keeps what it shows. A slow one goes on in a task of its own, so
-        // its answer still reaches the cache for the next reload.
-        let (answers, answer) = AsyncStream<Forecast>.makeStream()
+        // A request that fails, waits on a failure, or takes past `patience` leaves the last answer, as
+        // the app keeps what it shows. A slow one goes on in a task of its own, so its answer still
+        // reaches the cache for the next reload.
+        let (answers, answer) = AsyncStream<ForecastRecord.Answer>.makeStream()
         Task {
-            answer.yield((try? await throttled.forecast(from: start, to: end, at: place)) ?? last)
+            answer.yield((try? await throttled.forecast(from: start, to: end, at: place)) ?? answered)
         }
         let deadline = Task { [sleep] in
             try? await sleep(Self.patience)
-            answer.yield(last)
+            answer.yield(answered)
         }
         defer {
             deadline.cancel()
             answer.finish()
         }
-        for await forecast in answers {
-            return forecast
+        for await answer in answers {
+            return answer
         }
-        return last
+        return answered
     }
 }

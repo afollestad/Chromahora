@@ -34,7 +34,7 @@ struct ThrottledWeatherProviderTests {
         ThrottledWeatherProvider(base: base, cache: cache, interval: interval) { [clock] in clock.now }
     }
 
-    private func ask(_ provider: ThrottledWeatherProvider, at place: Place? = nil, from start: Date? = nil) async throws -> Forecast {
+    private func ask(_ provider: ThrottledWeatherProvider, at place: Place? = nil, from start: Date? = nil) async throws -> ForecastRecord.Answer {
         let start = start ?? self.start
         return try await provider.forecast(from: start, to: start.addingTimeInterval(10 * 24 * 60 * 60), at: place ?? self.place)
     }
@@ -45,9 +45,9 @@ struct ThrottledWeatherProviderTests {
         _ = try await ask(provider)
 
         clock.now = start.addingTimeInterval(ThrottledWeatherProvider.minimumInterval - 1)
-        let forecast = try await ask(provider)
+        let answer = try await ask(provider)
 
-        #expect(forecast == base.forecast)
+        #expect(answer == ForecastRecord.Answer(askedAt: start, forecast: base.forecast))
         #expect(base.requestedPlaces == [place])
     }
 
@@ -109,23 +109,24 @@ struct ThrottledWeatherProviderTests {
         #expect(base.requestedPlaces == [place, place])
     }
 
-    /// Its failures pace it as ever, but leave the last forecast, even after midnight, when the
-    /// request is for a new window, and after a relaunch.
+    /// Its failures pace it as ever, but leave the last forecast for a day, even after midnight,
+    /// when the request is for a new window, and after a relaunch.
     @Test func failuresLeaveThePlacesLastForecast() async throws {
         base.forecast = mock
         _ = try await ask(makeProvider())
         base.error = StubError()
 
-        for days in 1...2 {
-            let midnight = start.addingTimeInterval(TimeInterval(days) * 24 * 60 * 60)
-            clock.now = midnight
+        for hours in [12, 23] {
+            clock.now = start.addingTimeInterval(TimeInterval(hours) * 60 * 60)
             await #expect(throws: StubError.self) {
-                try await ask(makeProvider(), from: midnight)
+                try await ask(makeProvider(), from: clock.now)
             }
         }
 
-        #expect(await makeProvider().lastForecast(at: place) == mock)
+        #expect(await makeProvider().lastForecast(at: place) == ForecastRecord.Answer(askedAt: start, forecast: mock))
         #expect(await makeProvider().lastForecast(at: MockPlaceProvider.sanFrancisco) == nil)
+        clock.now = start.addingTimeInterval(24 * 60 * 60)
+        #expect(await makeProvider().lastForecast(at: place) == nil)
     }
 
     /// A small correction reuses the answer, but a clock set back an interval or more asks
@@ -150,7 +151,7 @@ struct ThrottledWeatherProviderTests {
             _ = try await ask(provider, at: Place(latitude: Double(index), longitude: 0, source: .device))
         }
 
-        clock.now = start.addingTimeInterval(-24 * 60 * 60)
+        clock.now = start.addingTimeInterval(-12 * 60 * 60)
         _ = try await ask(provider)
         _ = try await ask(provider)
 
@@ -162,9 +163,9 @@ struct ThrottledWeatherProviderTests {
         base.forecast = mock
         _ = try await ask(makeProvider())
 
-        let forecast = try await ask(makeProvider())
+        let answer = try await ask(makeProvider())
 
-        #expect(forecast == base.forecast)
+        #expect(answer.forecast == base.forecast)
         #expect(base.requestedPlaces == [place])
     }
 
@@ -176,10 +177,12 @@ struct ThrottledWeatherProviderTests {
 
         let first = Task { try await ask(provider) }
         let second = Task { try await ask(provider) }
-        try #require(await requests.next()).answer(mock)
+        let request = try #require(await requests.next())
+        clock.now = start.addingTimeInterval(60)
+        request.answer(mock)
 
-        #expect(try await first.value == mock)
-        #expect(try await second.value == mock)
+        #expect(try await first.value.forecast == mock)
+        #expect(try await second.value == ForecastRecord.Answer(askedAt: start, forecast: mock))
         #expect(base.requestedPlaces == [place])
     }
 
@@ -214,9 +217,9 @@ struct ThrottledWeatherProviderTests {
         held.answer(mock)
         otherHeld.answer(Forecast())
 
-        #expect(try await first.value == mock)
-        #expect(try await again.value == mock)
-        #expect(try await other.value == Forecast())
+        #expect(try await first.value.forecast == mock)
+        #expect(try await again.value.forecast == mock)
+        #expect(try await other.value.forecast == Forecast())
         #expect(base.requestedPlaces == [place, sanFrancisco])
     }
 }

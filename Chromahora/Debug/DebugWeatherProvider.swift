@@ -12,7 +12,7 @@ struct DebugWeatherProvider: WeatherProvider {
     let base: any WeatherProvider
     let settings: DebugSettings
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
         switch settings.weatherMode {
         case .live:
             do {
@@ -27,11 +27,11 @@ struct DebugWeatherProvider: WeatherProvider {
             calendar.timeZone = place.timeZone ?? .current
             return try await MockWeatherProvider(calendar: calendar).forecast(from: start, to: end, at: place)
         case .off:
-            return Forecast()
+            return ForecastRecord.Answer(askedAt: .now, forecast: Forecast())
         }
     }
 
-    func lastForecast(at place: Place) async -> Forecast? {
+    func lastForecast(at place: Place) async -> ForecastRecord.Answer? {
         settings.weatherMode == .live ? await base.lastForecast(at: place) : nil
     }
 }

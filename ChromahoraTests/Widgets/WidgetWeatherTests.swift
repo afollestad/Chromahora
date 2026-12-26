@@ -51,14 +51,15 @@ struct WidgetWeatherTests {
     }
 
     /// Asks `weather`, or else a new one, as after the widgets' extension relaunches.
-    private func ask(_ weather: WidgetWeather? = nil) async throws -> Forecast {
+    private func ask(_ weather: WidgetWeather? = nil) async throws -> ForecastRecord.Answer {
         try await (weather ?? makeWeather()).forecast(from: now, to: end, at: place)
     }
 
     @Test func theAppsRecentForecastAnswersWithoutARequest() async throws {
-        await appCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval + 60), forecast: mock))
+        let askedAt = now.addingTimeInterval(-WidgetWeather.interval + 60)
+        await appCache.store(ForecastRecord(key: key, attemptedAt: askedAt, forecast: mock))
 
-        #expect(try await ask() == mock)
+        #expect(try await ask() == ForecastRecord.Answer(askedAt: askedAt, forecast: mock))
         #expect(base.requestedPlaces.isEmpty)
     }
 
@@ -66,7 +67,7 @@ struct WidgetWeatherTests {
         await appCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: Forecast()))
         base.forecast = mock
 
-        #expect(try await ask() == mock)
+        #expect(try await ask().forecast == mock)
         #expect(base.requestedPlaces == [place])
     }
 
@@ -74,7 +75,7 @@ struct WidgetWeatherTests {
         await appCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-2 * 60 * 60), forecast: Forecast()))
         await widgetCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-60 * 60), forecast: mock))
 
-        #expect(try await ask() == mock)
+        #expect(try await ask().forecast == mock)
         #expect(base.requestedPlaces.isEmpty)
     }
 
@@ -82,24 +83,41 @@ struct WidgetWeatherTests {
     @Test func aRecentAnswerForYesterdaysWindowNeedsNoRequest() async throws {
         await appCache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: now.addingTimeInterval(-60 * 60), forecast: mock))
 
-        #expect(try await ask() == mock)
+        #expect(try await ask().forecast == mock)
         #expect(base.requestedPlaces.isEmpty)
     }
 
     /// As the app keeps what it shows: the last answer stands in after a failure, and at the next
     /// reload, while that failure still holds back a request.
     @Test func failuresKeepThePlacesLastAnswer() async throws {
-        await widgetCache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock))
+        let last = ForecastRecord.Answer(askedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock)
+        await widgetCache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: last.askedAt, forecast: mock))
         base.error = StubError()
 
-        #expect(try await ask() == mock)
-        #expect(try await ask() == mock)
+        #expect(try await ask() == last)
+        #expect(try await ask() == last)
         #expect(base.requestedPlaces == [place])
+    }
+
+    /// In either file, since the app may not have been opened since its own.
+    @Test(arguments: [true, false])
+    func anAnswerADayOldNeverStandsIn(isTheApps: Bool) async throws {
+        let dayAgo = now.addingTimeInterval(-24 * 60 * 60)
+        let cache = isTheApps ? appCache : widgetCache
+        await cache.store(ForecastRecord(key: yesterdaysKey, attemptedAt: dayAgo, forecast: mock))
+        base.error = StubError()
+
+        await #expect(throws: StubError.self) {
+            try await ask()
+        }
+
+        #expect(await cache.record(for: yesterdaysKey) == nil)
     }
 
     /// A request slower than `patience` leaves the last answer, and goes on to store its own.
     @Test func aSlowRequestLeavesTheLastAnswer() async throws {
-        await appCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock))
+        let last = ForecastRecord.Answer(askedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock)
+        await appCache.store(ForecastRecord(key: key, attemptedAt: last.askedAt, forecast: mock))
         base.holdsResponses = true
         // Runs out once, or the second ask could fall back on the last answer too.
         let (patience, runOut) = AsyncStream<Void>.makeStream()
@@ -110,12 +128,12 @@ struct WidgetWeatherTests {
         }
 
         runOut.yield()
-        #expect(try await ask(weather) == mock)
+        #expect(try await ask(weather) == last)
 
         var requests = base.heldRequests.makeAsyncIterator()
         await requests.next()?.answer(Forecast())
         // Returns only once the answer is stored, or it would be written after the directory is removed.
-        #expect(try await ask(weather) == Forecast())
+        #expect(try await ask(weather).forecast == Forecast())
         #expect(await widgetCache.record(for: key)?.forecast == Forecast())
     }
 

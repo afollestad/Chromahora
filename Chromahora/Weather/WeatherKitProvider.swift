@@ -13,14 +13,17 @@ import WeatherKit
 /// The only file that imports WeatherKit: its types have no public initializers, so
 /// everything past here works with `WeatherHour`, `WeatherSpell` and `SkyHour`, which tests can build.
 struct WeatherKitProvider: WeatherProvider {
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
+        let askedAt = Date.now
         let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
         // WeatherKit leaves out an hour already under way at the start, which rating the small hours needs.
         let hours = try await WeatherService.shared.weather(
             for: location,
             including: .hourly(startDate: SkyHour.start(ofHourContaining: start), endDate: end)
         )
-        return Forecast(weather: hours.map(WeatherHour.init), sky: hours.map(SkyHour.init), within: DateInterval(start: start, end: end))
+        let window = DateInterval(start: start, end: end)
+        let forecast = Forecast(weather: hours.map(WeatherHour.init), sky: hours.map(SkyHour.init), within: window)
+        return ForecastRecord.Answer(askedAt: askedAt, forecast: forecast)
     }
 
     /// WeatherKit's legal attribution as text, which it offers for screens that can't open its

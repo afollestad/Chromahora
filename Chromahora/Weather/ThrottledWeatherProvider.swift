@@ -28,7 +28,7 @@ final class ThrottledWeatherProvider: WeatherProvider {
     /// while nobody looks at them.
     private let interval: TimeInterval
     private let now: () -> Date
-    private var inFlight: [ForecastKey: Task<Forecast, any Error>] = [:]
+    private var inFlight: [ForecastKey: Task<ForecastRecord.Answer, any Error>] = [:]
 
     /// `now` times the interval, and tests replace it so they never wait for real.
     init(
@@ -43,7 +43,7 @@ final class ThrottledWeatherProvider: WeatherProvider {
         self.now = now
     }
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
         let key = ForecastKey(place: place, start: start, end: end)
         if let task = inFlight[key] {
             return try await task.value
@@ -57,13 +57,13 @@ final class ThrottledWeatherProvider: WeatherProvider {
                 guard let forecast = record.forecast else {
                     throw ForecastThrottled()
                 }
-                return forecast
+                return ForecastRecord.Answer(askedAt: record.attemptedAt, forecast: forecast)
             }
             // Stored before asking, so an attempt counts even if the app quits before it answers.
             await cache.store(ForecastRecord(key: key, attemptedAt: attemptedAt, forecast: nil))
-            let forecast = try await base.forecast(from: start, to: end, at: place)
+            let forecast = try await base.forecast(from: start, to: end, at: place).forecast
             await cache.store(ForecastRecord(key: key, attemptedAt: attemptedAt, forecast: forecast))
-            return forecast
+            return ForecastRecord.Answer(askedAt: attemptedAt, forecast: forecast)
         }
         inFlight[key] = task
         defer {
@@ -74,7 +74,7 @@ final class ThrottledWeatherProvider: WeatherProvider {
         return try await task.value
     }
 
-    func lastForecast(at place: Place) async -> Forecast? {
-        await cache.lastAnswer(at: place)?.forecast
+    func lastForecast(at place: Place) async -> ForecastRecord.Answer? {
+        await cache.lastAnswer(at: place, now: now())
     }
 }

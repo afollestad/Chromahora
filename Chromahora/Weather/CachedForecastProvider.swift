@@ -9,18 +9,20 @@ import Foundation
 /// WeatherKit, so it spends none of the quota. The watch's complications read the watch app's
 /// this way, through the app group they share.
 ///
-/// A forecast covers `Forecast.days` days, so one from a while ago still reaches the hours ahead,
+/// A forecast covers `Forecast.days` days, so any the cache still keeps reaches the hours ahead,
 /// whatever window it was asked for.
 struct CachedForecastProvider: WeatherProvider {
     /// The cache holds no answer for the place.
     struct NoForecast: Error {}
 
     let cache: ForecastCache
+    /// Tests replace it to age a forecast without waiting.
+    var now: () -> Date = { .now }
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
-        guard let forecast = await cache.lastAnswer(at: place)?.forecast else {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
+        guard let answer = await cache.lastAnswer(at: place, now: now()) else {
             throw NoForecast()
         }
-        return forecast
+        return answer
     }
 }

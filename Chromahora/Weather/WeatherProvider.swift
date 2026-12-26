@@ -57,16 +57,17 @@ nonisolated extension DateInterval {
 /// A source of forecasts. Weather only adds to the timeline, so callers treat a failure as
 /// no new weather, never as a failed day.
 protocol WeatherProvider {
-    /// The forecast at `place` from `start` to `end`, its spells and hours each in time order.
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast
+    /// The forecast at `place` from `start` to `end`, its spells and hours each in time order, and
+    /// when it was asked for, which can be a while ago.
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer
 
     /// The last forecast it kept for `place`, without asking for another.
-    func lastForecast(at place: Place) async -> Forecast?
+    func lastForecast(at place: Place) async -> ForecastRecord.Answer?
 }
 
 extension WeatherProvider {
     /// None, for a provider that keeps nothing.
-    func lastForecast(at place: Place) async -> Forecast? {
+    func lastForecast(at place: Place) async -> ForecastRecord.Answer? {
         nil
     }
 }
@@ -76,7 +77,7 @@ extension WeatherProvider {
 struct MockWeatherProvider: WeatherProvider {
     var calendar: Calendar = .current
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
         var forecast = Forecast()
         var day = calendar.startOfDay(for: start)
         while day < end {
@@ -87,7 +88,7 @@ struct MockWeatherProvider: WeatherProvider {
             }
             day = next
         }
-        return forecast
+        return ForecastRecord.Answer(askedAt: .now, forecast: forecast)
     }
 }
 

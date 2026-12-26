@@ -47,8 +47,8 @@ struct ContentView: View {
                     deviceName: placeNames.name(for: store.place),
                     chooser: chooser,
                     // For the day on screen, which keeps the last place's until the new one's loads.
-                    weather: weather.spells(at: store.shownPlace),
-                    hours: weather.hours(at: store.shownPlace),
+                    weather: weather.spells(at: store.shownPlace, now: context.date),
+                    hours: weather.hours(at: store.shownPlace, now: context.date),
                     initialPane: initialPane,
                     initialPresentation: initialPresentation,
                     onRetry: store.reload,

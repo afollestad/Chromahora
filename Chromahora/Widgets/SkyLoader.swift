@@ -71,7 +71,7 @@ final class SkyLoader {
         guard let content = await content(now: now, withWeather: withWeather) else {
             return ([SkyEntry(date: now, state: .unavailable)], now.addingTimeInterval(Self.retryInterval))
         }
-        let entries = Self.entryDates(for: content, from: now).map { SkyEntry(date: $0, state: .loaded(content)) }
+        let entries = Self.entryDates(for: content, from: now).map { SkyEntry(date: $0, state: .loaded(content.content(at: $0))) }
         let interval = content.run.reachesTomorrow ? Self.reloadInterval : Self.retryInterval
         return (entries, min(now.addingTimeInterval(interval), content.run.end))
     }
@@ -108,6 +108,8 @@ final class SkyLoader {
             + run.days.flatMap { $0.astronomicalNight + ($0.darkSky ?? []) }.flatMap { [$0.start, $0.end] }
             + run.days.map(\.dayStart)
             + skyChanges
+            // A reload can come hours later than asked, with these entries up until then.
+            + [content.weatherEnd].compactMap(\.self)
         var dates = Set(changes.filter { $0 > now && $0 < run.end })
         dates.insert(now)
 
@@ -133,46 +135,48 @@ final class SkyLoader {
         guard let place = try? await placeProvider.currentPlace(in: calendar.timeZone) else {
             return nil
         }
-        async let answer = withWeather ? forecast(at: place, now: now, calendar: calendar) : Forecast()
+        async let answer = withWeather ? forecast(at: place, now: now, calendar: calendar) : nil
         guard let today = try? await solarDays.solarDay(for: now, at: place, calendar: calendar) else {
             return nil
         }
         let tomorrow = try? await solarDays.solarDay(for: today.dayEnd, at: place, calendar: calendar)
         let run = DayRun(today, then: tomorrow.map { [$0] } ?? [])
-        let sky = await answer
+        let answered = await answer
+        let sky = answered?.forecast ?? Forecast()
         return SkyContent(
             place: place,
             deviceName: StoredPlaceName.name(for: place, in: defaults),
             run: run,
             spells: sky.spells.filter { $0.interval.end > run.start && $0.interval.start < run.end },
-            hours: sky.hours.filter { $0.interval.end > run.start && $0.date < run.end }
+            hours: sky.hours.filter { $0.interval.end > run.start && $0.date < run.end },
+            weatherEnd: answered?.askedAt.addingTimeInterval(ForecastCache.retention)
         )
     }
 
     /// The forecast, or none if it doesn't answer within `weatherTimeout`. Only for the device's
     /// own fix, as the app does once a lookup settles: a time zone's city is a guess the device
     /// may be far from, and a request for it would spend the quota for nothing.
-    private func forecast(at place: Place, now: Date, calendar: Calendar) async -> Forecast {
+    private func forecast(at place: Place, now: Date, calendar: Calendar) async -> ForecastRecord.Answer? {
         guard let weather, case .device = place.source, let window = Forecast.window(at: now, calendar: calendar) else {
-            return Forecast()
+            return nil
         }
-        let (answers, answer) = AsyncStream<Forecast>.makeStream()
+        let (answers, answer) = AsyncStream<ForecastRecord.Answer?>.makeStream()
         // The request isn't awaited past the deadline, so it runs in a task of its own, which
         // goes on to store its answer for the next reload after this one gives up on it.
         Task {
-            answer.yield((try? await weather.forecast(from: window.start, to: window.end, at: place)) ?? Forecast())
+            answer.yield(try? await weather.forecast(from: window.start, to: window.end, at: place))
         }
         let deadline = Task { [sleep] in
             try? await sleep(Self.weatherTimeout)
-            answer.yield(Forecast())
+            answer.yield(nil)
         }
         defer {
             deadline.cancel()
             answer.finish()
         }
-        for await forecast in answers {
-            return forecast
+        for await answer in answers {
+            return answer
         }
-        return Forecast()
+        return nil
     }
 }

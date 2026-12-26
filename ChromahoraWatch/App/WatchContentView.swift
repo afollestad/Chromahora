@@ -36,8 +36,8 @@ struct WatchContentView: View {
                 place: store.place,
                 deviceName: placeNames.name(for: store.place),
                 // For the day on screen, which keeps the last place's until the new one's loads.
-                weather: weather.spells(at: store.shownPlace),
-                hours: weather.hours(at: store.shownPlace),
+                weather: weather.spells(at: store.shownPlace, now: context.date),
+                hours: weather.hours(at: store.shownPlace, now: context.date),
                 initialCard: initialCard,
                 onRetry: store.reload,
                 neighbor: store.loadedDay(offsetBy:from:),

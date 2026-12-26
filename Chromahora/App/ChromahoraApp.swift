@@ -18,6 +18,8 @@ struct ChromahoraApp: App {
 
     /// Made once and shared by every window, so they share one cache and one set of fetches.
     private let cache = SolarDayCache()
+    private let forecastCache = ForecastCache()
+    private let widgetForecastCache = ForecastCache(fileName: WidgetWeather.cacheFileName)
     private let provider: any SolarDayProvider
     private let placeProvider: any PlaceProvider
     private let weatherProvider: any WeatherProvider
@@ -34,12 +36,11 @@ struct ChromahoraApp: App {
     init() {
         let provider = SunriseSunsetProvider(cache: cache)
         let placeProvider = DevicePlaceProvider(source: CoreLocationSource())
-        let forecastCache = ForecastCache()
         let weatherProvider = ThrottledWeatherProvider(base: WeatherKitProvider(), cache: forecastCache)
-        recentPlaces = RecentPlaces { [cache] kept in
+        recentPlaces = RecentPlaces { [cache, forecastCache, widgetForecastCache] kept in
             await cache.removeAll(except: kept)
             await forecastCache.removeAll(except: kept)
-            await ForecastCache(fileName: WidgetWeather.cacheFileName).removeAll(except: kept)
+            await widgetForecastCache.removeAll(except: kept)
         }
         #if DEBUG
         let debug = DebugSettings.fromLaunchArguments()
@@ -67,6 +68,8 @@ struct ChromahoraApp: App {
                 content
                     .task {
                         await cache.prune(now: .now)
+                        await forecastCache.prune(now: .now)
+                        await widgetForecastCache.prune(now: .now)
                     }
             }
         }

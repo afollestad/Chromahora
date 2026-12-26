@@ -20,6 +20,16 @@ nonisolated struct SkyContent: Sendable {
     /// The forecast's hours over the run, which the outlooks and cloud cover read. Empty without
     /// weather, like the spells.
     let hours: [SkyHour]
+    /// When the forecast is too old to show. Nil without weather.
+    var weatherEnd: Date?
+
+    /// What an entry at `date` shows: all of this, less the weather from `weatherEnd` on.
+    func content(at date: Date) -> SkyContent {
+        guard let weatherEnd, date >= weatherEnd else {
+            return self
+        }
+        return SkyContent(place: place, deviceName: deviceName, run: run, spells: [], hours: [])
+    }
 
     /// The spell the sky is under at `date`.
     func spell(at date: Date) -> WeatherSpell? {

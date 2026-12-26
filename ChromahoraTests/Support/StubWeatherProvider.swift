@@ -23,8 +23,10 @@ final class StubWeatherProvider: WeatherProvider {
     }
 
     var forecast = Forecast()
+    /// When it says each forecast was asked for, which is the window's start until set.
+    var askedAt: Date?
     /// The place's last forecast, from before any request the test makes.
-    var lastForecast: Forecast?
+    var lastForecast: ForecastRecord.Answer?
     /// Runs once, while the next caller waits for `lastForecast`.
     var whileReadingLastForecast: (() async -> Void)?
     /// Thrown for every request while set.
@@ -42,21 +44,23 @@ final class StubWeatherProvider: WeatherProvider {
         (heldRequests, heldRequestsContinuation) = AsyncStream.makeStream()
     }
 
-    func forecast(from start: Date, to end: Date, at place: Place) async throws -> Forecast {
+    func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
         requestedWindows.append(DateInterval(start: start, end: end))
         requestedPlaces.append(place)
         if let error {
             throw error
         }
+        let askedAt = askedAt ?? start
         guard holdsResponses else {
-            return forecast
+            return ForecastRecord.Answer(askedAt: askedAt, forecast: forecast)
         }
-        return try await withCheckedThrowingContinuation { continuation in
+        let answer = try await withCheckedThrowingContinuation { continuation in
             heldRequestsContinuation.yield(Request(continuation: continuation))
         }
+        return ForecastRecord.Answer(askedAt: askedAt, forecast: answer)
     }
 
-    func lastForecast(at place: Place) async -> Forecast? {
+    func lastForecast(at place: Place) async -> ForecastRecord.Answer? {
         let meanwhile = whileReadingLastForecast
         whileReadingLastForecast = nil
         await meanwhile?()

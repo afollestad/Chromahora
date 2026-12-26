@@ -70,8 +70,9 @@ actor ForecastCache {
     /// Room for the device's place and every recent place, so switching among them within the
     /// throttle's interval never asks again.
     static let capacity = 6
-    /// How long a place's last answer still has days to show.
-    static let retention = TimeInterval(Forecast.days) * 24 * 60 * 60
+    /// How long a forecast is kept, and shown while no newer one arrives. Apple's developer agreement
+    /// allows storing WeatherKit data only for a limited time.
+    static let retention: TimeInterval = 24 * 60 * 60
 
     private let directory: URL
     /// `Forecast.json` for the app. The widgets throttle in a file of their own, so a request of
@@ -84,6 +85,13 @@ actor ForecastCache {
         self.fileName = fileName
     }
 
+    /// Whether something from `date` is past `retention` at `now`. The distance counts either side,
+    /// like the throttle's, so after a clock is set back, records from ahead of it can't outlive
+    /// `retention` or crowd out new ones.
+    static func isExpired(_ date: Date, at now: Date) -> Bool {
+        distance(from: date, to: now) >= retention
+    }
+
     /// The stored record for `key`. A file or record in an older shape reads as none.
     func record(for key: ForecastKey) -> ForecastRecord? {
         records().first { $0.key == key }
@@ -94,36 +102,46 @@ actor ForecastCache {
         records().max { $0.attemptedAt < $1.attemptedAt }
     }
 
-    /// The last answer for `place`, whatever window it was for.
-    func lastAnswer(at place: Place) -> ForecastRecord.Answer? {
-        records().first { $0.key.isFor(place) }?.lastAnswer
+    /// The last answer for `place`, whatever window it was for. Deletes any past `retention` first,
+    /// since a file can go days without a request to store.
+    func lastAnswer(at place: Place, now: Date) -> ForecastRecord.Answer? {
+        prune(now: now).first { $0.key.isFor(place) }?.lastAnswer
     }
 
     /// Replaces the record for `record`'s place, whatever window it covered, since only a place's
     /// newest window is asked for again, so `capacity` counts places. A record without an answer
     /// keeps the replaced one's. Drops records and answers past `retention`, and the farthest past
-    /// `capacity`. The distance counts either side, like the throttle's, so after a clock is set
-    /// back, records from ahead of it can't outlive `retention` or crowd out this one. A failed
-    /// write costs no more than a purge.
+    /// `capacity`. A failed write costs no more than a purge.
     func store(_ record: ForecastRecord) {
-        func distance(to date: Date) -> TimeInterval {
-            abs(date.timeIntervalSince(record.attemptedAt))
-        }
         let stored = records()
         var newest = record
         if record.forecast == nil {
             newest.earlierAnswer = stored.first { $0.key.isSamePlace(as: record.key) }?.lastAnswer
         }
-        var kept = stored.filter { !$0.key.isSamePlace(as: record.key) && distance(to: $0.attemptedAt) < Self.retention }
-        kept.append(newest)
-        for index in kept.indices {
-            if let earlier = kept[index].earlierAnswer, distance(to: earlier.askedAt) >= Self.retention {
-                kept[index].earlierAnswer = nil
-            }
+        let others = stored.filter { !$0.key.isSamePlace(as: record.key) }
+        let kept = Self.unexpired(others + [newest], at: record.attemptedAt).sorted {
+            Self.distance(from: $0.attemptedAt, to: record.attemptedAt) < Self.distance(from: $1.attemptedAt, to: record.attemptedAt)
         }
-        kept.sort { distance(to: $0.attemptedAt) < distance(to: $1.attemptedAt) }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? JSONEncoder().encode(Array(kept.prefix(Self.capacity))).write(to: file, options: .atomic)
+        write(Array(kept.prefix(Self.capacity)))
+    }
+
+    /// Deletes what's past `retention` and returns the rest.
+    @discardableResult
+    func prune(now: Date) -> [ForecastRecord] {
+        // A file that can't be opened, as before the device's first unlock, may still hold good ones.
+        guard let data = try? Data(contentsOf: file) else {
+            return []
+        }
+        let stored = Self.records(in: data)
+        let kept = Self.unexpired(stored, at: now)
+        if kept.isEmpty {
+            // Also clears a file in an older version's shape, which decodes as empty.
+            removeAll()
+        } else if kept != stored {
+            write(kept)
+        }
+        return kept
     }
 
     func removeAll() {
@@ -132,17 +150,36 @@ actor ForecastCache {
 
     /// Drops the records for any place but `places`.
     func removeAll(except places: [Place]) {
-        let kept = records().filter { record in places.contains { record.key.isFor($0) } }
-        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
+        write(records().filter { record in places.contains { record.key.isFor($0) } })
     }
 
-    /// Every stored record. A file in any other shape, including the single record it once held,
-    /// reads as empty.
-    private func records() -> [ForecastRecord] {
-        guard let data = try? Data(contentsOf: file),
-              let records = try? JSONDecoder().decode([ForecastRecord].self, from: data) else {
-            return []
+    private static func distance(from date: Date, to other: Date) -> TimeInterval {
+        abs(date.timeIntervalSince(other))
+    }
+
+    /// `records` without the ones past `retention`, nor an earlier answer that is.
+    private static func unexpired(_ records: [ForecastRecord], at now: Date) -> [ForecastRecord] {
+        records.filter { !isExpired($0.attemptedAt, at: now) }.map { record in
+            var record = record
+            if let earlier = record.earlierAnswer, isExpired(earlier.askedAt, at: now) {
+                record.earlierAnswer = nil
+            }
+            return record
         }
+    }
+
+    private func write(_ records: [ForecastRecord]) {
+        try? JSONEncoder().encode(records).write(to: file, options: .atomic)
+    }
+
+    private func records() -> [ForecastRecord] {
+        (try? Data(contentsOf: file)).map(Self.records(in:)) ?? []
+    }
+
+    /// Every record in a file's `data`. Any other shape, including the single record it once held,
+    /// reads as empty.
+    private static func records(in data: Data) -> [ForecastRecord] {
+        let records = (try? JSONDecoder().decode([ForecastRecord].self, from: data)) ?? []
         return records.filter { $0.formatVersion == ForecastRecord.formatVersion }
     }
 

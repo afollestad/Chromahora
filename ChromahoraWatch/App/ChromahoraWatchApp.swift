@@ -10,6 +10,7 @@ import WidgetKit
 struct ChromahoraWatchApp: App {
     /// Made once, on the App Group's storage by default, like the phone app's.
     private let cache = SolarDayCache()
+    private let forecastCache = ForecastCache()
     private let provider: any SolarDayProvider
     private let placeProvider: any PlaceProvider
     private let weatherProvider: any WeatherProvider
@@ -22,7 +23,6 @@ struct ChromahoraWatchApp: App {
     init() {
         let provider = SunriseSunsetProvider(cache: cache)
         let placeProvider = DevicePlaceProvider(source: CoreLocationSource())
-        let forecastCache = ForecastCache()
         let weatherProvider = ThrottledWeatherProvider(base: WeatherKitProvider(), cache: forecastCache)
         #if DEBUG
         let debug = DebugSettings.fromLaunchArguments()
@@ -47,6 +47,7 @@ struct ChromahoraWatchApp: App {
             content
                 .task {
                     await cache.prune(now: .now)
+                    await forecastCache.prune(now: .now)
                 }
         }
         // A visit may bring a new fix, which the complications place themselves by, so the app

@@ -17,6 +17,18 @@ struct ForecastCacheTests {
     private let otherPlace = Place(latitude: 37.8, longitude: -122.4, source: .device)
     private let start = Date(timeIntervalSince1970: 1_790_000_000)
 
+    /// The last moment an answer from `start` is kept, and the first it isn't.
+    private let almostDayOn = Date(timeIntervalSince1970: 1_790_000_000 + 24 * 60 * 60 - 1)
+    private let dayOn = Date(timeIntervalSince1970: 1_790_000_000 + 24 * 60 * 60)
+
+    private var file: URL {
+        directory.appending(path: "Forecast.json")
+    }
+
+    private var storedText: String {
+        get throws { try String(contentsOf: file, encoding: .utf8) }
+    }
+
     private var record: ForecastRecord {
         record(at: place)
     }
@@ -115,41 +127,71 @@ struct ForecastCacheTests {
 
         #expect(await cache.record(for: record.key)?.attemptedAt == attempt.attemptedAt)
         #expect(await cache.record(for: record.key)?.forecast == nil)
-        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
-        #expect(await cache.lastAnswer(at: place)?.askedAt == start)
-        #expect(await cache.lastAnswer(at: otherPlace) == nil)
+        #expect(await cache.lastAnswer(at: place, now: attempt.attemptedAt) == record.lastAnswer)
+        #expect(await cache.lastAnswer(at: place, now: attempt.attemptedAt)?.askedAt == start)
+        #expect(await cache.lastAnswer(at: otherPlace, now: attempt.attemptedAt) == nil)
     }
 
-    /// A forecast still has days to show nine days on, whichever place is asked for meanwhile.
-    @Test func anAnswerLastsAsLongAsItsDays() async {
-        let cache = ForecastCache(directory: directory)
-        let nineDaysOn = start.addingTimeInterval(9 * 24 * 60 * 60)
-
-        await cache.store(record)
-        await cache.store(record(at: otherPlace, attemptedAt: nineDaysOn))
-
-        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
-    }
-
-    /// A later request that failed doesn't keep an answer past its days, whichever place is asked
-    /// for once they've run out.
+    /// It goes whichever place is asked for meanwhile, and a later request that failed doesn't keep it.
     @Test(arguments: [true, false])
-    func anAnswerPastItsDaysIsDropped(askingForItsPlace isSamePlace: Bool) async {
+    func storingDropsAnAnswerADayOld(askingForItsPlace isSamePlace: Bool) async throws {
         let cache = ForecastCache(directory: directory)
-        let nineDaysOn = start.addingTimeInterval(9 * 24 * 60 * 60)
-        let next = record(at: isSamePlace ? place : otherPlace, attemptedAt: start.addingTimeInterval(ForecastCache.retention))
+        let next = record(at: isSamePlace ? place : otherPlace, attemptedAt: dayOn)
 
         await cache.store(record)
-        await cache.store(ForecastRecord(key: record.key, attemptedAt: nineDaysOn, forecast: nil))
-        #expect(await cache.lastAnswer(at: place) == record.lastAnswer)
+        await cache.store(ForecastRecord(key: record.key, attemptedAt: almostDayOn, forecast: nil))
+        #expect(await cache.lastAnswer(at: place, now: almostDayOn) == record.lastAnswer)
         await cache.store(ForecastRecord(key: next.key, attemptedAt: next.attemptedAt, forecast: nil))
 
         #expect(await cache.record(for: record.key) != nil)
-        #expect(await cache.lastAnswer(at: place) == nil)
+        #expect(try !storedText.contains("spells"))
     }
 
-    /// Ten days either side of the one being stored: older ones have no days left to show, and
-    /// newer ones are from a clock since set back.
+    /// Nothing may be stored for days, as when only a complication reads the file.
+    @Test func readingDeletesAnAnswerADayOld() async {
+        let cache = ForecastCache(directory: directory)
+        await cache.store(record)
+
+        #expect(await cache.lastAnswer(at: place, now: almostDayOn) == record.lastAnswer)
+        #expect(await cache.lastAnswer(at: place, now: dayOn) == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// The failure still paces the next request once the answer before it is gone.
+    @Test func pruningKeepsALaterFailure() async throws {
+        let cache = ForecastCache(directory: directory)
+        await cache.store(record)
+        await cache.store(ForecastRecord(key: record.key, attemptedAt: almostDayOn, forecast: nil))
+
+        await cache.prune(now: dayOn)
+
+        #expect(await cache.record(for: record.key)?.attemptedAt == almostDayOn)
+        #expect(try !storedText.contains("spells"))
+    }
+
+    /// As before the device's first unlock, when a widget may already load.
+    @Test func pruningLeavesAFileItCannotOpen() async throws {
+        let cache = ForecastCache(directory: directory)
+        await cache.store(record)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+
+        await cache.prune(now: start)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(await cache.record(for: record.key) == record)
+    }
+
+    /// An update that changes the record's shape would otherwise leave the old file until the next request.
+    @Test func pruningDeletesAFileInAnotherShape() async throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try JSONEncoder().encode(record).write(to: file)
+
+        await ForecastCache(directory: directory).prune(now: start)
+
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// A day either side of the one being stored, since newer ones are from a clock since set back.
     @Test(arguments: [ForecastCache.retention, -ForecastCache.retention])
     func recordsTooFarFromTheOneStoredAreDropped(gap: TimeInterval) async {
         let cache = ForecastCache(directory: directory)
@@ -181,7 +223,7 @@ struct ForecastCacheTests {
 
     @Test func anUnreadableFileReadsAsNoRecord() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data("{".utf8).write(to: directory.appending(path: "Forecast.json"))
+        try Data("{".utf8).write(to: file)
 
         #expect(await ForecastCache(directory: directory).record(for: record.key) == nil)
     }
@@ -189,7 +231,7 @@ struct ForecastCacheTests {
     /// The file once held a single record rather than a list, which reads as none and costs a request.
     @Test func aSingleRecordFileReadsAsNoRecord() async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(record).write(to: directory.appending(path: "Forecast.json"))
+        try JSONEncoder().encode(record).write(to: file)
 
         let cache = ForecastCache(directory: directory)
         #expect(await cache.record(for: record.key) == nil)
@@ -201,7 +243,6 @@ struct ForecastCacheTests {
     @Test func aRecordInAnOlderShapeReadsAsNoRecord() async throws {
         let cache = ForecastCache(directory: directory)
         await cache.store(record)
-        let file = directory.appending(path: "Forecast.json")
         var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
         json[0]["formatVersion"] = nil
         try JSONSerialization.data(withJSONObject: json).write(to: file)
@@ -217,7 +258,6 @@ struct ForecastCacheTests {
     @Test func aRecordFromTheLastVersionReadsAsNoRecord() async throws {
         let cache = ForecastCache(directory: directory)
         await cache.store(record)
-        let file = directory.appending(path: "Forecast.json")
         var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [[String: Any]])
         json[0]["formatVersion"] = ForecastRecord.formatVersion - 1
         try JSONSerialization.data(withJSONObject: json).write(to: file)
