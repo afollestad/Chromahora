@@ -262,3 +262,10 @@ nonisolated struct DayRun: Sendable {
         }
     }
 }
+
+nonisolated extension DaySegment.Span {
+    /// Whether a segment with this span ends inside the run, as one cut off by its start still does.
+    var endsInRun: Bool {
+        self == .range || self == .until
+    }
+}

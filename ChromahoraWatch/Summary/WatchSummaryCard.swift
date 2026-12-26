@@ -65,7 +65,7 @@ struct WatchSummaryCard: View {
             let isUnderWay = magicHour.interval.start <= now
             VStack(alignment: .leading, spacing: 2) {
                 phaseTitle(magicHour.phase, rating: todaySession?.rating)
-                Text(isUnderWay ? "\(countdown(to: magicHour.interval.end)) left" : "in \(countdown(to: magicHour.interval.start))")
+                Text(magicHour.countdownText(at: now))
                     .font(.system(.title2, design: .rounded, weight: .semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -263,16 +263,10 @@ struct WatchSummaryCard: View {
         }
     }
 
-    private func countdown(to date: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
-        DaySegment.countdownText(from: now, to: date, width: width)
-    }
-
     private func spoken(_ magicHour: DaySegment, isUnderWay: Bool, rating: OutlookRating?, in run: DayRun) -> String {
         let range = run.rangeText(magicHour.interval, span: magicHour.span)
         let outlook = rating.map { ", \(OutlookLabel.spoken(rating: $0, cloudCover: nil))" } ?? ""
-        return isUnderWay
-            ? "\(magicHour.phase.title), \(countdown(to: magicHour.interval.end, width: .wide)) left, \(range)\(outlook)"
-            : "\(magicHour.phase.title) in \(countdown(to: magicHour.interval.start, width: .wide)), \(range)\(outlook)"
+        return "\(magicHour.phase.title)\(isUnderWay ? "," : "") \(magicHour.countdownText(at: now, width: .wide)), \(range)\(outlook)"
     }
 
     /// The phase the sky climbs to: the one now, or on another day the brightest it reaches.

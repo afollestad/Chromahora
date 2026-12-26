@@ -88,10 +88,23 @@ struct SolarDayTextTests {
     @Test func aCountdownMatchesTheTimesBesideIt() {
         let now = day.dayStart.addingTimeInterval((18 * 60 + 47) * 60)
         let end = now.addingTimeInterval(23 * 60 + 40)
+        let interval = DateInterval(start: now.addingTimeInterval(-60 * 60), end: end)
+        let phase = DaySegment(id: 0, phase: .goldenHour, interval: interval, span: .range)
 
-        #expect(DaySegment.countdownText(from: now, to: end) == "23 min")
-        #expect(DaySegment.countdownText(from: end.addingTimeInterval(-20), to: end) == "1 min")
-        #expect(DaySegment.countdownText(from: end, to: end) == "1 min")
+        #expect(phase.countdownText(at: now) == "23 min left")
+        #expect(phase.countdownText(at: end.addingTimeInterval(-20)) == "1 min left")
+        #expect(phase.countdownText(at: interval.start.addingTimeInterval(-20)) == "in 1 min")
+        #expect(phase.countdownText(at: now.addingTimeInterval(-3 * 60 * 60), width: .wide) == "in 2 hours")
+    }
+
+    /// A phase that runs past the loaded days has their last midnight for an end, not its own.
+    @Test(arguments: [(DaySegment.Span.from, "Now"), (.allDay, "Now"), (.until, "43 min left")])
+    func aCountdownNeedsThePhasesOwnEnd(span: DaySegment.Span, text: String) {
+        let interval = DateInterval(start: day.dayEnd.addingTimeInterval(-60 * 60), end: day.dayEnd)
+        let phase = DaySegment(id: 0, phase: .goldenHour, interval: interval, span: span)
+
+        #expect(phase.countdownText(at: interval.start.addingTimeInterval(-2 * 60 * 60)) == "in 2 hr")
+        #expect(phase.countdownText(at: day.dayEnd.addingTimeInterval(-43 * 60)) == text)
     }
 
     @Test func durationsReadInHoursAndMinutes() {

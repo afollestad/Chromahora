@@ -101,9 +101,15 @@ nonisolated extension DaySegment {
         return Duration.seconds((minute(interval.end) - minute(interval.start)) * 60).formatted(.units(allowed: [.hours, .minutes], width: width))
     }
 
-    /// The time from `now` to `date` by the clock, as `durationText(of:)` measures it, but never
-    /// under a minute, even in the minute `date` falls in.
-    static func countdownText(from now: Date, to date: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
-        durationText(of: DateInterval(start: now, end: max(date, now.addingTimeInterval(60))), width: width)
+    /// How long until the phase starts, or while under way until it ends, as in "in 4 hr, 16 min"
+    /// and "44 min left", and never under a minute. "Now" where the loaded days can't see its end.
+    func countdownText(at now: Date, width: Duration.UnitsFormatStyle.UnitWidth = .abbreviated) -> String {
+        func time(to date: Date) -> String {
+            Self.durationText(of: DateInterval(start: now, end: max(date, now.addingTimeInterval(60))), width: width)
+        }
+        if interval.start > now {
+            return "in \(time(to: interval.start))"
+        }
+        return span.endsInRun ? "\(time(to: interval.end)) left" : "Now"
     }
 }
