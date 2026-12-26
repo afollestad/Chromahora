@@ -36,17 +36,36 @@ prepare_snapshot_artifacts() {
 }
 
 # xcodebuild exits 0 when an identifier matches nothing or a test is skipped, which would
-# read as a pass. Matches Swift Testing's own console lines in the raw log, which xcodebuild
-# prints with parallel testing off.
+# read as a pass. Takes the run's raw log, which names its result bundle, then its flags.
 require_every_test_ran() {
-  local raw_log=$1
-  if grep -Eq "^➜ Test .+ skipped" "$raw_log"; then
-    echo "error: some tests were skipped:" >&2
-    grep -E "^➜ Test .+ skipped" "$raw_log" >&2
+  local raw_log=$1 results tests skipped flag name missing=""
+  shift
+  # In a UTF-8 locale, `sed` stops at the first byte that isn't, and a build can print one.
+  results=$(LC_ALL=C sed -n 's/^[[:space:]]*\(\/.*\.xcresult\)$/\1/p' "$raw_log" | tail -1)
+  if [ -z "$results" ]; then
+    echo "error: the log names no result bundle, so the tests may not have started." >&2
     exit 1
   fi
-  if ! grep -Eq "^✔ Test run with [1-9][0-9]* tests? " "$raw_log"; then
-    echo "error: no tests ran. Check the test identifiers." >&2
+  # A slash ends each name, so an identifier matches a whole suite or test, never the start of a
+  # longer name.
+  tests=$(xcrun xcresulttool get test-results tests --path "$results" |
+    jq -r '.. | objects | select(.nodeType == "Test Case") | "ChromahoraTests/\(.nodeIdentifier)/ \(.result)"')
+  skipped=$(sed -n 's|/ Skipped$||p' <<<"$tests")
+  if [ -n "$skipped" ]; then
+    echo "error: some tests were skipped:" >&2
+    echo "$skipped" >&2
+    exit 1
+  fi
+  for flag in "$@"; do
+    name=${flag#-only-testing:}
+    if [ "$name" != "$flag" ] && [[ $'\n'$tests != *$'\n'"$name"/* ]]; then
+      missing+="$name"$'\n'
+    fi
+  done
+  if [ -n "$missing" ]; then
+    echo "error: no tests match these identifiers:" >&2
+    printf '%s' "$missing" >&2
+    echo "A single test's needs its parentheses and argument labels, as in ChromahoraTests/Suite/test(label:)." >&2
     exit 1
   fi
 }

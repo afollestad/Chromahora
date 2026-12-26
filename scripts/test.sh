@@ -16,7 +16,7 @@ simulator_name=${SIMULATOR:-$snapshot_phone_device}
 raw_log=$(mktemp -t chromahora-test.XXXXXX)
 trap 'rm -f "$raw_log"' EXIT
 
-# Keeps the raw log alongside the xcsift summary, since only the raw log names each test's outcome.
+# Keeps the raw log alongside the xcsift summary, since only the raw log names the result bundle.
 run_and_format() {
   if command -v xcsift >/dev/null 2>&1; then
     "$@" 2>&1 | tee "$raw_log" | xcsift -f toon -w
@@ -77,7 +77,7 @@ run_tests() {
     -collect-test-diagnostics never \
     "$@" \
     test
-  require_every_test_ran "$raw_log"
+  require_every_test_ran "$raw_log" "$@"
 }
 
 # macOS ships bash 3.2, where `set -u` treats an empty array as unbound, so expand it only when set.

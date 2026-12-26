@@ -77,8 +77,8 @@ prepare_snapshot_artifacts
 raw_log=$(mktemp -t chromahora-snapshots.XXXXXX)
 trap 'rm -f "$raw_log"' EXIT
 
-# Keeps the raw log alongside the xcsift summary, since only the raw log names each test's
-# outcome. Returns xcodebuild's status without touching `set -e`, which `record` turns off.
+# Keeps the raw log alongside the xcsift summary, since only the raw log names the result
+# bundle. Returns xcodebuild's status without touching `set -e`, which `record` turns off.
 run_and_format() {
   local status=0
   if [ "$use_xcsift" = true ] && command -v xcsift >/dev/null 2>&1; then
@@ -113,11 +113,11 @@ run_verify() {
   export TEST_RUNNER_SNAPSHOT_TESTING_RECORD=missing
   if [ "${#phone_tests[@]}" -gt 0 ]; then
     run_snapshot_tests "$snapshot_phone_device" "${phone_tests[@]}"
-    require_every_test_ran "$raw_log"
+    require_every_test_ran "$raw_log" "${phone_tests[@]}"
   fi
   if [ "${#wide_tests[@]}" -gt 0 ]; then
     run_snapshot_tests "$snapshot_wide_device" "${wide_tests[@]}"
-    require_every_test_ran "$raw_log"
+    require_every_test_ran "$raw_log" "${wide_tests[@]}"
   fi
 }
 
