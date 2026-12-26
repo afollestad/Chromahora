@@ -66,7 +66,10 @@ struct ChromahoraApp: App {
                 Color.clear
             } else {
                 content
-                    .task {
+                    .task(id: scenePhase == .background) {
+                        guard scenePhase != .background else {
+                            return
+                        }
                         await cache.prune(now: .now)
                         await forecastCache.prune(now: .now)
                         await widgetForecastCache.prune(now: .now)

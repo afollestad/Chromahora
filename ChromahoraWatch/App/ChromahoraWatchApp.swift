@@ -45,7 +45,10 @@ struct ChromahoraWatchApp: App {
     var body: some Scene {
         WindowGroup {
             content
-                .task {
+                .task(id: scenePhase == .background) {
+                    guard scenePhase != .background else {
+                        return
+                    }
                     await cache.prune(now: .now)
                     await forecastCache.prune(now: .now)
                 }

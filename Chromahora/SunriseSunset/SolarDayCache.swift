@@ -63,7 +63,8 @@ actor SolarDayCache {
 
     /// Deletes months that ended before last month, and files from other format versions.
     /// Months are compared in UTC, since a file's name doesn't say its zone reliably, which
-    /// can keep a month a day longer or drop it a day sooner.
+    /// can keep a month a day longer or drop it a day sooner. Pruning only at launch isn't enough,
+    /// since an app can stay in memory past a month's end.
     func prune(now: Date) {
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = .gmt
