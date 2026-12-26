@@ -125,16 +125,11 @@ struct WatchDayScreen: View {
         AccessibilityNotification.Announcement(title(for: date)).post()
     }
 
-    /// Returns to today's summary, where the countdown is. Pages there as a swipe does when
-    /// today is held, so it shows at once rather than after the placeholder.
+    /// Returns to today's summary, where the countdown is.
     private func showToday() {
         withAnimation {
             card = .summary
-            if let day = shownDay, let offset = day.calendar.days(from: day.dayStart, to: now) {
-                _ = onPage(offset, day)
-            } else {
-                onToday()
-            }
+            onToday()
         }
     }
 }

@@ -82,6 +82,37 @@ struct SolarDayStoreTodayTests {
         #expect(store.selectedDate == monday)
     }
 
+    @Test func todayShowsAtOnceWhenItsHeld() async {
+        let store = makeStore()
+        await store.loadSelectedDay()
+        store.selectedDate = tuesday
+        await store.loadSelectedDay()
+
+        store.selectToday(now: monday)
+
+        #expect(store.selectedDayStart == dayStart(monday))
+        #expect(store.state.loadedDay?.dayStart == dayStart(monday))
+    }
+
+    /// Monday at 10 PM in Los Angeles is already Tuesday in New York, whose day hasn't loaded, so
+    /// the Sunday paged to in Los Angeles is still on screen.
+    @Test func todayIsTheNewZonesWhileTheOldOnesDayShows() async throws {
+        let newYork = try #require(TimeZone(identifier: "America/New_York"))
+        var losAngelesCalendar = calendar
+        losAngelesCalendar.timeZone = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        var newYorkCalendar = calendar
+        newYorkCalendar.timeZone = newYork
+        let evening = try #require(losAngelesCalendar.date(from: DateComponents(year: 2026, month: 9, day: 21, hour: 22)))
+        let store = SolarDayStore(provider: provider, placeProvider: places, calendar: losAngelesCalendar, selectedDate: evening)
+        store.selectedDate = evening.addingTimeInterval(-24 * 60 * 60)
+        await store.loadSelectedDay()
+        store.changeTimeZone(to: newYork)
+
+        store.selectToday(now: evening)
+
+        #expect(newYorkCalendar.component(.day, from: store.selectedDayStart) == 22)
+    }
+
     /// Opened on Monday morning in Los Angeles, last on screen there at 10 PM, and reopened on
     /// Tuesday at 7 AM in New York, where that evening is already Tuesday. Either can come first.
     @Test(arguments: [true, false]) func anOvernightFlightEastEndsOnToday(zoneChangesFirst: Bool) throws {

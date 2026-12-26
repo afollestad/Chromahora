@@ -313,14 +313,18 @@ final class SolarDayStore {
 
     /// Selects today again once the clock passes midnight, if the selection was on the day
     /// before, so a screen kept open or in memory overnight follows today rather than stay on
-    /// yesterday. A day paged to stays. Today shows at once if it's held, as the neighbor
-    /// `loadAdjacentDays()` loaded usually is.
+    /// yesterday. A day paged to stays.
     func advanceToToday(now: Date) {
         let previous = lastNow
         lastNow = now
         guard !calendar.isDate(previous, inSameDayAs: now), calendar.isDate(selectedDate, inSameDayAs: previous) else {
             return
         }
+        selectToday(now: now)
+    }
+
+    /// Selects the day `now` falls on, which shows at once if it's held.
+    func selectToday(now: Date) {
         selectedDate = now
         if let key = currentKey, let loaded = loadedDays[key] {
             state = .loaded(loaded)

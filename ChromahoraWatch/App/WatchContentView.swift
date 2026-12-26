@@ -42,7 +42,7 @@ struct WatchContentView: View {
                 onRetry: store.reload,
                 neighbor: store.loadedDay(offsetBy:from:),
                 onPage: store.selectDay(offsetBy:from:),
-                onToday: { [store] in store.selectedDate = now }
+                onToday: { [store] in store.selectToday(now: now) }
             )
             // The watch keeps the app in memory overnight, and a wrist raised the next morning
             // should find today rather than yesterday.
