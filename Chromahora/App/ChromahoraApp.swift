@@ -73,6 +73,7 @@ struct ChromahoraApp: App {
                         await cache.prune(now: .now)
                         await forecastCache.prune(now: .now)
                         await widgetForecastCache.prune(now: .now)
+                        EarlierStorage.delete()
                     }
             }
         }
