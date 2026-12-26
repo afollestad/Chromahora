@@ -27,6 +27,8 @@ cd "$repo_root"
 
 # shellcheck source=lib/screenshots.sh
 source "$repo_root/scripts/lib/screenshots.sh"
+# shellcheck source=lib/simulators.sh
+source "$repo_root/scripts/lib/simulators.sh"
 
 build_first=0
 appearance=light
@@ -199,14 +201,12 @@ duo_state() {
 }
 
 for device in "${devices[@]}"; do
-  # `<udid>\t<runtime>\t<device type>` for the first available simulator with this name or UDID.
-  simulator=$(xcrun simctl list devices available --json |
-    jq -r --arg device "$device" 'first(.devices | to_entries[] | .key as $runtime | .value[] | select(.name == $device or .udid == $device) | [.udid, $runtime, .deviceTypeIdentifier]) // empty | @tsv')
+  simulator=$(find_simulator "$device")
   if [ -z "$simulator" ]; then
     echo "error: no available simulator named '$device'. Run ./scripts/setup.sh to create it." >&2
     exit 1
   fi
-  IFS=$'\t' read -r udid runtime device_type <<<"$simulator"
+  IFS=$'\t' read -r udid _ runtime device_type <<<"$simulator"
   case "$runtime:$device_type" in
     *watchOS*) kind=watch ;;
     # Unfolded in landscape below, where the day panel shows, as on an iPad.

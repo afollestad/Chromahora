@@ -4,6 +4,9 @@ set -euo pipefail
 repo_root=$(git rev-parse --show-toplevel)
 cd "$repo_root"
 
+# shellcheck source=lib/simulators.sh
+source "$repo_root/scripts/lib/simulators.sh"
+
 usage="usage: $0 [-b|--build] [-w|--watch] [-s|--simulator] [-d|--device <name or UDID>] [-- <launch arguments>]"
 build_first=0
 watch=0
@@ -77,12 +80,6 @@ physical_devices() {
     jq -r '.result.devices[] | select(.properties.hardware.udid) | [.properties.hardware.udid, .properties.state.name] | @tsv' || true
 }
 
-# Prints `<udid>\t<name>` for the first available simulator with this name or UDID.
-simulator() {
-  xcrun simctl list devices available --json |
-    jq -r --arg device "$1" 'first(.devices[][] | select(.name == $device or .udid == $device)) | [.udid, .name] | @tsv'
-}
-
 udid=""
 name=""
 physical=0
@@ -98,7 +95,7 @@ if [ "$simulator_only" -eq 0 ]; then
 fi
 if [ -z "$udid" ]; then
   simulator_name=${requested_device:-$default_simulator}
-  IFS=$'\t' read -r udid name < <(simulator "$simulator_name") || true
+  IFS=$'\t' read -r udid name _ < <(find_simulator "$simulator_name") || true
   if [ -z "$udid" ]; then
     if [ -n "$requested_device" ]; then
       echo "error: no reachable device or available simulator named '$requested_device'. List them with 'xcrun devicectl list devices'." >&2
