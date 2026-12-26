@@ -7,8 +7,10 @@ import Foundation
 import Testing
 @testable import Chromahora
 
-/// Each test writes to its own temporary directory.
+/// Each test writes to its own temporary directory. A request is held, so a regression that waits
+/// for it past `patience` would hang without the time limit.
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct WidgetWeatherTests {
     private let base = StubWeatherProvider()
     private let directory = TemporaryDirectory("WidgetWeatherTests")
@@ -42,11 +44,15 @@ struct WidgetWeatherTests {
     }
 
     /// `patience` never passes by default: it's cancelled once the request answers.
-    private func ask(
+    private func makeWeather(
         sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .seconds(3600)) }
-    ) async throws -> Forecast {
-        let weather = WidgetWeather(base: base, directory: directory.url, now: { [now] in now }, sleep: sleep)
-        return try await weather.forecast(from: now, to: end, at: place)
+    ) -> WidgetWeather {
+        WidgetWeather(base: base, directory: directory.url, now: { [now] in now }, sleep: sleep)
+    }
+
+    /// Asks `weather`, or else a new one, as after the widgets' extension relaunches.
+    private func ask(_ weather: WidgetWeather? = nil) async throws -> Forecast {
+        try await (weather ?? makeWeather()).forecast(from: now, to: end, at: place)
     }
 
     @Test func theAppsRecentForecastAnswersWithoutARequest() async throws {
@@ -95,11 +101,22 @@ struct WidgetWeatherTests {
     @Test func aSlowRequestLeavesTheLastAnswer() async throws {
         await appCache.store(ForecastRecord(key: key, attemptedAt: now.addingTimeInterval(-WidgetWeather.interval), forecast: mock))
         base.holdsResponses = true
+        // Runs out once, or the second ask could fall back on the last answer too.
+        let (patience, runOut) = AsyncStream<Void>.makeStream()
+        let weather = makeWeather { _ in
+            for await _ in patience {
+                return
+            }
+        }
 
-        #expect(try await ask { _ in } == mock)
+        runOut.yield()
+        #expect(try await ask(weather) == mock)
 
         var requests = base.heldRequests.makeAsyncIterator()
         await requests.next()?.answer(Forecast())
+        // Returns only once the answer is stored, or it would be written after the directory is removed.
+        #expect(try await ask(weather) == Forecast())
+        #expect(await widgetCache.record(for: key)?.forecast == Forecast())
     }
 
     /// The widgets' failure throttles them alone, so the app still asks on its next visit.
