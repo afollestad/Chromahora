@@ -65,6 +65,11 @@ final class SolarDayStore {
     /// The newest device lookup's number while it's out. A lookup it replaced can still be out
     /// beside it, but that one's answer is dropped, so only the newest can move the place.
     @ObservationIgnored private var newestLookupOut: Int?
+    /// Whether the app is off screen.
+    @ObservationIgnored private var isAway = false
+    /// Whether the app was off screen at any time while the selected day was loading. It outlasts a
+    /// change of day or place, since loads can share a request.
+    @ObservationIgnored private var wasAwayDuringLoad = false
 
     /// Days are windowed to its time zone: the device's, which `changeTimeZone(to:)` follows, or a
     /// chosen place's own.
@@ -131,6 +136,7 @@ final class SolarDayStore {
     /// arrives cancelled or after a place was chosen is dropped: whatever cancelled the lookup
     /// starts the next one, possibly in another zone, and the choice wins.
     func locate() async {
+        isAway = false
         forgetWithheldPlace()
         if place != nil, case .failed = state {
             reload()
@@ -165,6 +171,14 @@ final class SolarDayStore {
             }
         }
         locatedCount += 1
+    }
+
+    /// Notes that the app left the screen, until `locate()` runs on its return.
+    func leave() {
+        isAway = true
+        if case .loading = state {
+            wasAwayDuringLoad = true
+        }
     }
 
     /// Shows days for `place`, a place the person searched for, windowed to its own zone. The
@@ -262,7 +276,8 @@ final class SolarDayStore {
     ///
     /// The selection or place can move on while a request is out, so a response only
     /// shows if both still match, though it's kept either way. A cancelled load reports
-    /// no failure, since whatever cancelled it starts the next one.
+    /// no failure, since whatever cancelled it starts the next one. Nor does one the app left and
+    /// came back to, since iOS can cut its request off by suspending the app: it loads once more.
     func loadSelectedDay() async {
         guard let place else {
             return
@@ -275,15 +290,27 @@ final class SolarDayStore {
         }
 
         state = .loading(state.day)
+        if isAway {
+            wasAwayDuringLoad = true
+        }
         do {
             let day = try await provider.solarDay(for: key.dayStart, at: place, calendar: calendar)
             loadedDays[key] = day
             if key == currentKey {
                 state = .loaded(day)
                 shownPlace = place
+                wasAwayDuringLoad = false
             }
         } catch {
-            if key == currentKey, !Task.isCancelled {
+            guard key == currentKey, !Task.isCancelled else {
+                return
+            }
+            // One that fails while still away is left for `locate()` to load again.
+            let wasCutOff = wasAwayDuringLoad && !isAway
+            wasAwayDuringLoad = false
+            if wasCutOff {
+                reload()
+            } else {
                 state = .failed(error)
             }
         }

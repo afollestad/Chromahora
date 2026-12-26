@@ -47,6 +47,12 @@ private struct DayLoading: ViewModifier {
                     await store.locate()
                 }
             }
+            // From the start, since watchOS can launch the app in the background.
+            .onChange(of: scenePhase, initial: true) {
+                if scenePhase == .background {
+                    store.leave()
+                }
+            }
             .task {
                 for await _ in CoreLocationSource.permissionChanges() {
                     store.locateAgain()
