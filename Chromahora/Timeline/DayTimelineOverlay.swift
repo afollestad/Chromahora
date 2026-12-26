@@ -187,7 +187,7 @@ struct DayTimelineOverlay: View {
             row(at: placed.labelY, alignment: .trailing, size: size) {
                 Group {
                     if let session, style == .glass {
-                        OutlookButton(session: session) {
+                        OutlookButton(session: session, isToday: day.contains(now)) {
                             phaseLabel(for: segment, session: session, glass: glass.interactive(), scheme: scheme, style: style)
                         }
                         .accessibilityLabel(spoken)

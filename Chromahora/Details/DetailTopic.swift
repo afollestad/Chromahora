@@ -144,7 +144,7 @@ nonisolated enum DetailTopic: Sendable {
             """
         case .nightOutlook:
             """
-            A rating from Poor to Excellent for the dark sky before dawn and tonight, each on its own, or for \
+            A rating from Poor to Excellent for the dark sky before dawn and after dusk, each on its own, or for \
             astronomical night where the moon is up all night or can't be placed. Cloud over a quarter of the sky, rain \
             or snow from a 30% chance, haze, fog and wind rate lower, and a moon up all night holds it at Fair.
             """

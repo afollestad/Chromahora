@@ -211,7 +211,7 @@ struct DayDetails: View {
 
     /// The rating and what most led to it, which a tap centers the timeline on.
     private func outlook(of session: OutlookSession) -> some View {
-        let title = session.kind.title
+        let title = session.title(isToday: day.contains(now))
         let reading = DetailReading(
             topic: DetailTopic(session.kind),
             title: title,

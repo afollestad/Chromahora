@@ -56,7 +56,7 @@ nonisolated struct OutlookSession: Identifiable, Equatable, Sendable {
             case .morning: "Morning"
             case .daylight: "Daylight"
             case .evening: "Evening"
-            case .night: "Tonight"
+            case .night: "Night"
             }
         }
 
@@ -95,6 +95,10 @@ nonisolated struct OutlookSession: Identifiable, Equatable, Sendable {
 
     var end: Date {
         intervals[intervals.count - 1].end
+    }
+
+    func title(isToday: Bool) -> String {
+        kind == .night && isToday ? "Tonight" : kind.title
     }
 
     /// Where the timeline centers for it: the middle of its longest stretch, which in a morning

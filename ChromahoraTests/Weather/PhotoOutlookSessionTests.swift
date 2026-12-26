@@ -46,6 +46,16 @@ struct PhotoOutlookSessionTests {
         #expect(abs(sessions[3].cloudCover - 0.2) < 0.0001)
     }
 
+    @Test func onlyTodaysNightIsTonight() throws {
+        let sessions = PhotoOutlook.sessions(on: day(), hours: hours)
+        let night = try #require(sessions.first { $0.kind == .night })
+        let evening = try #require(sessions.first { $0.kind == .evening })
+
+        #expect(night.title(isToday: true) == "Tonight")
+        #expect(night.title(isToday: false) == "Night")
+        #expect(evening.title(isToday: true) == "Evening")
+    }
+
     /// The dark sky parts at noon, before dawn and tonight.
     @Test func sessionsCoverTheMagicHoursTheDaylightAndTheDarkSky() throws {
         let sessions = PhotoOutlook.sessions(on: day(), hours: hours)

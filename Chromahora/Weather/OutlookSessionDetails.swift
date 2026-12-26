@@ -10,12 +10,13 @@ import SwiftUI
 /// Titled by the session rather than the phase, since a morning's rating covers its blue hour too.
 struct OutlookSessionDetails: View {
     let session: OutlookSession
+    let isToday: Bool
 
     private static let percent = FloatingPointFormatStyle<Double>.Percent().precision(.fractionLength(0))
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label("\(session.kind.title) · \(session.rating.title)", systemImage: session.kind.symbolName)
+            Label("\(session.title(isToday: isToday)) · \(session.rating.title)", systemImage: session.kind.symbolName)
                 .font(.headline)
             Text("\(Image(systemName: "cloud")) \(session.cloudCover.formatted(Self.percent)) cloud")
                 .monospacedDigit()
@@ -36,7 +37,7 @@ struct OutlookSessionDetails: View {
     let sessions = PhotoOutlook.sessions(on: .mock(), hours: SkyHour.mock())
     VStack(alignment: .leading, spacing: 24) {
         ForEach(sessions) { session in
-            OutlookSessionDetails(session: session)
+            OutlookSessionDetails(session: session, isToday: true)
         }
     }
     .padding()

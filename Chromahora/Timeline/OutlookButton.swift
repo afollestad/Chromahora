@@ -10,6 +10,7 @@ import SwiftUI
 /// capsule alone, since neighboring labels stack closer than a taller one would leave apart.
 struct OutlookButton<Label: View>: View {
     let session: OutlookSession
+    let isToday: Bool
     @ViewBuilder let label: Label
 
     @State private var isPresented = false
@@ -22,7 +23,7 @@ struct OutlookButton<Label: View>: View {
         }
         .buttonStyle(.plain)
         .popover(isPresented: $isPresented, arrowEdge: .trailing) {
-            OutlookSessionDetails(session: session)
+            OutlookSessionDetails(session: session, isToday: isToday)
                 .popoverPadding()
                 // Stops growing at accessibility1, like the timeline's labels and the weather popover.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -37,7 +38,7 @@ struct OutlookButton<Label: View>: View {
 
 #Preview {
     let session = PhotoOutlook.sessions(on: .mock(), hours: SkyHour.mock())[2]
-    OutlookButton(session: session) {
+    OutlookButton(session: session, isToday: true) {
         Text("Golden hour · \(session.rating.title)")
             .font(.caption2.weight(.semibold))
             .padding(.horizontal, 10)
