@@ -13,6 +13,13 @@ import WeatherKit
 /// The only file that imports WeatherKit: its types have no public initializers, so
 /// everything past here works with `WeatherHour`, `WeatherSpell` and `SkyHour`, which tests can build.
 struct WeatherKitProvider: WeatherProvider {
+    /// WeatherKit loads through the shared URL cache, which would keep every answer on disk, its URL
+    /// naming the place, for as long as there's room.
+    init() {
+        URLCache.shared.removeAllCachedResponses()
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
+    }
+
     func forecast(from start: Date, to end: Date, at place: Place) async throws -> ForecastRecord.Answer {
         let askedAt = Date.now
         let location = CLLocation(latitude: place.latitude, longitude: place.longitude)
