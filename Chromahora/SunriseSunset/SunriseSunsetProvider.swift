@@ -12,8 +12,11 @@ import Foundation
 final class SunriseSunsetProvider: SolarDayProvider {
     private let fetcher: any SunriseSunsetFetching
     private let cache: SolarDayCache
+    private let now: () -> Date
     /// Months being read or fetched, so a quick run of requests in one month shares one fetch.
     private var loads: [Load: Task<Month, any Error>] = [:]
+    /// When the API last answered that it's asked too often, and how long it wants to be left alone.
+    private var rateLimit: (start: Date, length: TimeInterval)?
     /// The latest prefetch, which tests await instead of waiting on a clock.
     private(set) var lastPrefetch: Task<Void, Never>?
 
@@ -28,9 +31,17 @@ final class SunriseSunsetProvider: SolarDayProvider {
         let isFromCache: Bool
     }
 
-    init(fetcher: any SunriseSunsetFetching = SunriseSunsetClient(), cache: SolarDayCache) {
+    init(fetcher: any SunriseSunsetFetching = SunriseSunsetClient(), cache: SolarDayCache, now: @escaping () -> Date = { .now }) {
         self.fetcher = fetcher
         self.cache = cache
+        self.now = now
+    }
+
+    /// While it's true, nothing is prefetched, and only a month that isn't cached at all is fetched,
+    /// since someone may be waiting for it. It counts on either side of now, so a clock set back
+    /// far can't hold it.
+    private var isLimited: Bool {
+        rateLimit.map { abs(now().timeIntervalSince($0.start)) < $0.length } ?? false
     }
 
     func solarDay(for date: Date, at place: Place, calendar: Calendar) async throws -> SolarDay {
@@ -58,13 +69,16 @@ final class SunriseSunsetProvider: SolarDayProvider {
         if let task = loads[load] {
             return try await task.value
         }
+        guard !load.refetches || !isLimited else {
+            throw SunriseSunsetError.rateLimited(retryAfter: nil)
+        }
         let key = load.key
-        let task = Task { [fetcher, cache] in
+        let task = Task {
             let cached = await cache.records(for: key)
             if let cached, !load.refetches {
                 return Month(records: cached, isFromCache: true)
             }
-            let fetched = try await fetcher.records(for: key.month, at: Place(tenthsOf: key))
+            let fetched = try await fetch(key)
             // The answer can leave out a day the cached one has.
             let dates = Set(fetched.map(\.date))
             let records = fetched + (cached ?? []).filter { !dates.contains($0.date) }
@@ -77,10 +91,20 @@ final class SunriseSunsetProvider: SolarDayProvider {
         return try await task.value
     }
 
-    /// Only after a successful answer, so a rate-limited API isn't asked again at once.
+    private func fetch(_ key: SolarMonthKey) async throws -> [SolarDayRecord] {
+        do {
+            return try await fetcher.records(for: key.month, at: Place(tenthsOf: key))
+        } catch SunriseSunsetError.rateLimited(let retryAfter) {
+            // A minute is a guess, for an answer that doesn't say how long.
+            rateLimit = (now(), retryAfter ?? 60)
+            throw SunriseSunsetError.rateLimited(retryAfter: retryAfter)
+        }
+    }
+
+    /// Only once a month has loaded, so a fetch that fails isn't followed by another.
     private func prefetch(_ key: SolarMonthKey) {
         let load = Load(key: key)
-        guard loads[load] == nil else {
+        guard loads[load] == nil, !isLimited else {
             return
         }
         lastPrefetch = Task {

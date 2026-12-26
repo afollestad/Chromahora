@@ -11,15 +11,6 @@ import Testing
 @MainActor
 @Suite(.timeLimit(.minutes(1)))
 struct ThrottledWeatherProviderTests {
-    /// The provider's clock, which tests move by hand.
-    private final class ManualClock {
-        var now: Date
-
-        init(_ now: Date) {
-            self.now = now
-        }
-    }
-
     private let base = StubWeatherProvider()
     private let directory = TemporaryDirectory("ThrottledWeatherProviderTests")
     private let cache: ForecastCache

@@ -6,7 +6,8 @@
 import Foundation
 
 nonisolated enum SunriseSunsetError: Error, Equatable {
-    /// The API asked for a pause, for `retryAfter` seconds when it said how long.
+    /// The API asked for a pause, for `retryAfter` seconds when it said how long, or one it
+    /// asked for earlier isn't over.
     case rateLimited(retryAfter: TimeInterval?)
     case badResponse(status: Int)
     /// The response left out the day, which the API warns a range can do.

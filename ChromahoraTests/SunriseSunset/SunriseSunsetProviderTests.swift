@@ -14,6 +14,7 @@ struct SunriseSunsetProviderTests {
     private let fetcher = StubSunriseSunsetFetcher()
     private let directory = TemporaryDirectory("SunriseSunsetProviderTests")
     private let cache: SolarDayCache
+    private let clock = ManualClock(Date(timeIntervalSince1970: 1_790_000_000))
     private let place = Place(latitude: 41.85, longitude: -87.65, source: .device)
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -26,7 +27,7 @@ struct SunriseSunsetProviderTests {
     }
 
     private func makeProvider() -> SunriseSunsetProvider {
-        SunriseSunsetProvider(fetcher: fetcher, cache: cache)
+        SunriseSunsetProvider(fetcher: fetcher, cache: cache, now: { [clock] in clock.now })
     }
 
     private func date(month: Int, day: Int) throws -> Date {
@@ -188,6 +189,95 @@ struct SunriseSunsetProviderTests {
 
         #expect(provider.lastPrefetch == nil)
         #expect(fetcher.requestedMonths == [month(9)])
+    }
+
+    /// Shows a day of September, and waits for October's prefetch.
+    private func showSeptember(from provider: SunriseSunsetProvider) async throws {
+        _ = try await provider.solarDay(for: try date(month: 9, day: 26), at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+    }
+
+    /// Every day shown prefetches, so without a pause each page would ask a busy API again.
+    @Test func aRateLimitPausesPrefetching() async throws {
+        try await cache.store(StubSunriseSunsetFetcher.daylight(through: month(9)), for: SolarMonthKey(place: place, month: month(9)))
+        let provider = makeProvider()
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: 30)
+
+        try await showSeptember(from: provider)
+        clock.now += 29
+        try await showSeptember(from: provider)
+        #expect(fetcher.requestedMonths == [month(10)])
+
+        clock.now += 1
+        try await showSeptember(from: provider)
+        #expect(fetcher.requestedMonths == [month(10), month(10)])
+    }
+
+    @Test func aClockSetBackFarEndsThePause() async throws {
+        try await cache.store(StubSunriseSunsetFetcher.daylight(through: month(9)), for: SolarMonthKey(place: place, month: month(9)))
+        let provider = makeProvider()
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: 30)
+
+        try await showSeptember(from: provider)
+        clock.now -= 24 * 60 * 60
+        try await showSeptember(from: provider)
+
+        #expect(fetcher.requestedMonths == [month(10), month(10)])
+    }
+
+    /// The API doesn't always say how long, and neighbors and widgets ask for a missing day over and over.
+    @Test func aRateLimitPausesFetchingAMonthAgain() async throws {
+        for month in [month(9), month(10)] {
+            try await cache.store(records(for: month, replacingTheDayWith: nil), for: SolarMonthKey(place: place, month: month))
+        }
+        let provider = makeProvider()
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: nil)
+
+        await #expect(throws: SunriseSunsetError.rateLimited(retryAfter: nil)) { try await showSeptember(from: provider) }
+        fetcher.error = nil
+        clock.now += 59
+        await #expect(throws: SunriseSunsetError.rateLimited(retryAfter: nil)) { try await showSeptember(from: provider) }
+        #expect(fetcher.requestedMonths == [month(9)])
+
+        clock.now += 1
+        try await showSeptember(from: provider)
+        #expect(fetcher.requestedMonths == [month(9), month(9)])
+    }
+
+    @Test func aRateLimitStillLetsAMonthNotYetCachedBeAskedFor() async throws {
+        let provider = makeProvider()
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: 30)
+        await #expect(throws: SunriseSunsetError.rateLimited(retryAfter: 30)) { try await showSeptember(from: provider) }
+
+        fetcher.error = nil
+        try await showSeptember(from: provider)
+
+        #expect(fetcher.requestedMonths == [month(9), month(9)])
+    }
+
+    @Test func aRateLimitStillLetsAFetchUnderWayBeShared() async throws {
+        try await cache.store(records(for: month(9), replacingTheDayWith: nil), for: SolarMonthKey(place: place, month: month(9)))
+        try await cache.store(StubSunriseSunsetFetcher.daylight(through: month(10)), for: SolarMonthKey(place: place, month: month(10)))
+        let provider = makeProvider()
+        fetcher.holdsResponses = true
+        var requests = fetcher.heldRequests.makeAsyncIterator()
+        let first = Task { try await showSeptember(from: provider) }
+        let request = try #require(await requests.next())
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: 30)
+        await #expect(throws: SunriseSunsetError.rateLimited(retryAfter: 30)) {
+            try await provider.solarDay(for: try date(month: 11, day: 10), at: place, calendar: calendar)
+        }
+
+        await provider.lastPrefetch?.value
+        let second = Task { try await showSeptember(from: provider) }
+        // Reads the cache right behind the second request, which has found September lacking once this answers.
+        let behind = Task { try await provider.solarDay(for: try date(month: 10, day: 10), at: place, calendar: calendar) }
+        _ = try await behind.value
+        request.answer()
+        try await first.value
+        try await second.value
+
+        #expect(fetcher.requestedMonths == [month(9), month(11)])
     }
 
     @Test func aDayMissingFromTheMonthThrows() async throws {
