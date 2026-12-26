@@ -19,7 +19,8 @@ nonisolated struct SolarDayRecord: Codable, Equatable, Sendable {
     }
 
     struct SolarPosition: Codable, Equatable, Sendable {
-        let solarNoonAltitude: Double
+        /// Null on the day solar noon skips as it moves across midnight, in a zone far from the place.
+        let solarNoonAltitude: Double?
     }
 
     /// The day in the requested time zone, as `yyyy-MM-dd`.
@@ -92,6 +93,8 @@ nonisolated struct SolarDayRecord: Codable, Equatable, Sendable {
             readings.transitions += before.transitions.filter { day.contains($0.date) }
             readings.sunsets += before.sunsets.filter(day.contains)
             readings.astronomicalDusks += before.astronomicalDusks.filter(day.contains)
+            // The sun's height at noon hardly changes in a day.
+            readings.noonAltitude = readings.noonAltitude ?? before.noonAltitude
         }
         return try SolarDay.make(calendar: calendar, dayStart: dayStart, dayEnd: dayEnd, readings: readings)
     }

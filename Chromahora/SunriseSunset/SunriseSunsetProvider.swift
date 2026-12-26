@@ -13,9 +13,20 @@ final class SunriseSunsetProvider: SolarDayProvider {
     private let fetcher: any SunriseSunsetFetching
     private let cache: SolarDayCache
     /// Months being read or fetched, so a quick run of requests in one month shares one fetch.
-    private var loads: [SolarMonthKey: Task<[SolarDayRecord], any Error>] = [:]
+    private var loads: [Load: Task<Month, any Error>] = [:]
     /// The latest prefetch, which tests await instead of waiting on a clock.
     private(set) var lastPrefetch: Task<Void, Never>?
+
+    private struct Load: Hashable {
+        let key: SolarMonthKey
+        /// Whether to fetch the month even though it's cached.
+        var refetches = false
+    }
+
+    private struct Month {
+        let records: [SolarDayRecord]
+        let isFromCache: Bool
+    }
 
     init(fetcher: any SunriseSunsetFetching = SunriseSunsetClient(), cache: SolarDayCache) {
         self.fetcher = fetcher
@@ -30,39 +41,50 @@ final class SunriseSunsetProvider: SolarDayProvider {
             ?? dayStart.addingTimeInterval(24 * 60 * 60)
         let key = SolarMonthKey(place: place, month: CalendarMonth(containing: dayStart, in: calendar.timeZone))
 
-        let records = try await records(for: key)
+        let month = try await month(Load(key: key))
         prefetch(key.next)
-
-        return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        do {
+            return try SolarDayRecord.solarDay(from: month.records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        } catch where month.isFromCache {
+            // The API can leave out a day or send one that doesn't add up, and nothing in the cache expires.
+            let records = try await self.month(Load(key: key, refetches: true)).records
+            return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        }
     }
 
     /// Reads the month from the cache, or fetches and stores it. The work runs in a task
     /// that outlives any one caller, so a cancelled request doesn't cancel a shared fetch.
-    private func records(for key: SolarMonthKey) async throws -> [SolarDayRecord] {
-        if let load = loads[key] {
-            return try await load.value
+    private func month(_ load: Load) async throws -> Month {
+        if let task = loads[load] {
+            return try await task.value
         }
-        let load = Task { [fetcher, cache] in
-            if let cached = await cache.records(for: key) {
-                return cached
+        let key = load.key
+        let task = Task { [fetcher, cache] in
+            let cached = await cache.records(for: key)
+            if let cached, !load.refetches {
+                return Month(records: cached, isFromCache: true)
             }
-            let records = try await fetcher.records(for: key.month, at: Place(tenthsOf: key))
+            let fetched = try await fetcher.records(for: key.month, at: Place(tenthsOf: key))
+            // The answer can leave out a day the cached one has.
+            let dates = Set(fetched.map(\.date))
+            let records = fetched + (cached ?? []).filter { !dates.contains($0.date) }
             try? await cache.store(records, for: key)
-            return records
+            return Month(records: records, isFromCache: false)
         }
-        loads[key] = load
+        loads[load] = task
         // Cleared once settled, success or failure, so a failure is retried next time.
-        defer { loads[key] = nil }
-        return try await load.value
+        defer { loads[load] = nil }
+        return try await task.value
     }
 
     /// Only after a successful answer, so a rate-limited API isn't asked again at once.
     private func prefetch(_ key: SolarMonthKey) {
-        guard loads[key] == nil else {
+        let load = Load(key: key)
+        guard loads[load] == nil else {
             return
         }
         lastPrefetch = Task {
-            _ = try? await records(for: key)
+            _ = try? await month(load)
         }
     }
 }

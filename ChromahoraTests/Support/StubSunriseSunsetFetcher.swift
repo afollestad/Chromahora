@@ -56,15 +56,23 @@ final class StubSunriseSunsetFetcher: SunriseSunsetFetching {
     }
 
     /// The record for `date`, as `yyyy-MM-dd`, with the sun above +6° all day but for `sunset`.
-    nonisolated static func daylight(on date: String, sunset: Date? = nil) -> SolarDayRecord {
-        let none = SolarDayRecord.Twilight(morning: .init(begin: nil, end: nil), evening: .init(begin: nil, end: nil))
+    /// With `nightfall`, blue hour ends then without having begun, so no day can be made of it.
+    nonisolated static func daylight(
+        on date: String,
+        sunset: Date? = nil,
+        nightfall: Date? = nil,
+        noonAltitude: Double? = 40
+    ) -> SolarDayRecord {
+        func evening(begin: Date?, end: Date?) -> SolarDayRecord.Twilight {
+            .init(morning: .init(begin: nil, end: nil), evening: .init(begin: begin, end: end))
+        }
         return SolarDayRecord(
             date: date,
             sunrise: nil,
             sunset: sunset,
-            goldenHour: none,
-            blueHour: none,
-            solarPosition: .init(solarNoonAltitude: 40),
+            goldenHour: evening(begin: nightfall?.addingTimeInterval(-3600), end: nil),
+            blueHour: evening(begin: nil, end: nightfall),
+            solarPosition: .init(solarNoonAltitude: noonAltitude),
             astronomicalTwilightBegin: nil,
             astronomicalTwilightEnd: nil,
             moonrise: nil,

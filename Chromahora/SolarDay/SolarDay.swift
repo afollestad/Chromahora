@@ -109,6 +109,8 @@ nonisolated enum SolarDayError: Error, Equatable {
     /// The phase changes don't chain, like one that leaves blue hour while the day is
     /// in daylight, or one that skips a phase.
     case inconsistentPhases
+    /// Nothing says which phase a day without a change is in.
+    case unknownPhase
 }
 
 /// A contiguous span of the day spent in a single phase.
@@ -307,7 +309,7 @@ nonisolated extension SolarDay {
         /// In any order, possibly doubled up or outside the day, as data windowed to a time zone arrives.
         var transitions: [PhaseTransition]
         /// The sun's altitude at solar noon, in degrees, which names the phase of a day with no changes.
-        var noonAltitude: Double
+        var noonAltitude: Double?
         /// These, like the changes, come in any order and may fall outside the day.
         var sunrises: [Date] = []
         var sunsets: [Date] = []
@@ -321,8 +323,8 @@ nonisolated extension SolarDay {
     /// Builds the day from `dayStart` to `dayEnd` out of `readings`, checking that its changes chain.
     ///
     /// A change at or before `dayStart` only sets the phase the day opens in, and one at
-    /// or after `dayEnd` is dropped. With no change inside the day, the sun stays in one
-    /// band all day, which the noon altitude names.
+    /// or after `dayEnd` is dropped. With no change inside the day, the sun stays in one band
+    /// all day, which a change outside it names, or else the noon altitude.
     static func make(calendar: Calendar, dayStart: Date, dayEnd: Date, readings: Readings) throws -> SolarDay {
         var chain: [PhaseTransition] = []
         for transition in readings.transitions.sorted(by: { $0.date < $1.date }) {
@@ -338,7 +340,10 @@ nonisolated extension SolarDay {
         let inside = chain.filter { dayStart < $0.date && $0.date < dayEnd }
         let after = chain.first { $0.date >= dayEnd }
 
-        let initialPhase = before?.into ?? inside.first?.from ?? after?.from ?? DayPhase.band(forAltitude: readings.noonAltitude)
+        guard let initialPhase = before?.into ?? inside.first?.from ?? after?.from
+            ?? readings.noonAltitude.map(DayPhase.band(forAltitude:)) else {
+            throw SolarDayError.unknownPhase
+        }
         var phase = initialPhase
         for transition in inside + [after].compactMap(\.self) {
             guard transition.from == phase, transition.from.borders(transition.into) else {
@@ -376,9 +381,9 @@ nonisolated extension SolarDay {
     /// The spans of `range` in astronomical night, from the crossings out of it at `dawns` and
     /// into it at `dusks`. With none, the whole day is in it only if even noon is below -18°.
     /// It never throws, since the night sky only adds to a day whose phases already chain.
-    static func astronomicalNight(dawns: [Date], dusks: [Date], noonAltitude: Double, in range: Range<Date>) -> [DateInterval] {
+    static func astronomicalNight(dawns: [Date], dusks: [Date], noonAltitude: Double?, in range: Range<Date>) -> [DateInterval] {
         let crossings = dawns.map { Crossing(date: $0, enters: false) } + dusks.map { Crossing(date: $0, enters: true) }
-        return spans(of: crossings, in: range, otherwise: noonAltitude < -18)
+        return spans(of: crossings, in: range, otherwise: noonAltitude.map { $0 < -18 } ?? false)
     }
 
     /// A moment something starts or stops, like the sun entering astronomical night.

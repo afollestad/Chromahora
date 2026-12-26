@@ -165,8 +165,9 @@ struct SolarDayRecordTests {
         }
     }
 
-    /// St. Petersburg's June has no astronomical twilight, while San Francisco's day has every field.
-    @Test(arguments: [SunriseSunsetFixtures.stPetersburg, SunriseSunsetFixtures.sanFrancisco])
+    /// St. Petersburg's June has no astronomical twilight, San Francisco's day has every field, and
+    /// Dubai's zone leaves a day there with no solar noon.
+    @Test(arguments: [SunriseSunsetFixtures.stPetersburg, SunriseSunsetFixtures.sanFrancisco, SunriseSunsetFixtures.sanFranciscoInDubai])
     func recordsSurviveTheCachesRoundTrip(fixture: SunriseSunsetFixtures.Fixture) throws {
         let records = try fixture.records()
         let data = try SolarDayRecord.makeEncoder().encode(records)
@@ -190,6 +191,26 @@ struct SolarDayRecordTests {
         let day = try fixture.day(on: date, from: fixture.records())
 
         #expect(day.phaseSequence.contains(.daylight))
+    }
+
+    @Test func aDayWithoutASolarNoonStillDraws() throws {
+        let days = try SunriseSunsetFixtures.sanFranciscoInDubai.days()
+
+        #expect(days.map(\.phaseSequence.count) == [7, 7, 7])
+    }
+
+    /// As through a polar summer, where only the altitude says it's daylight.
+    @Test func aDayWithoutChangesOrASolarNoonTakesTheDayBefores() throws {
+        let calendar = CalendarMonth.gregorian(in: .gmt)
+        let dayStart = Date(timeIntervalSince1970: 1_782_000_000)
+        let records = [
+            StubSunriseSunsetFetcher.daylight(on: "2026-06-20"),
+            StubSunriseSunsetFetcher.daylight(on: "2026-06-21", noonAltitude: nil)
+        ]
+
+        let day = try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayStart.addingTimeInterval(86400))
+
+        #expect(day.phaseSequence == [.daylight])
     }
 
     /// The fixture's middle day.

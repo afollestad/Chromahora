@@ -28,14 +28,17 @@ struct SunriseSunsetClient: SunriseSunsetFetching {
         let days: [SolarDayRecord]
     }
 
-    /// Ephemeral, so `URLCache` keeps no second copy of the months `SolarDayCache` already
-    /// stores. The API marks them immutable, which would otherwise let a stale copy answer
-    /// the debug drawer's cold reload.
-    private let session: URLSession = {
+    /// Without a `URLCache`, which even an ephemeral session has in memory. `SolarDayCache` already
+    /// stores the months, and the API marks them immutable, so a copy could answer the debug
+    /// drawer's cold reload, or a month fetched again for a day it lacked.
+    static var configuration: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
         configuration.timeoutIntervalForRequest = 15
-        return URLSession(configuration: configuration)
-    }()
+        return configuration
+    }
+
+    private let session = URLSession(configuration: Self.configuration)
 
     func records(for month: CalendarMonth, at place: Place) async throws -> [SolarDayRecord] {
         let (data, response) = try await session.data(from: Self.url(for: month, at: place))

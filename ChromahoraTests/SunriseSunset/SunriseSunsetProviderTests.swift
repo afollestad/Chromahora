@@ -79,6 +79,74 @@ struct SunriseSunsetProviderTests {
         #expect(fetcher.requestedMonths == [month(9), month(10)])
     }
 
+    /// The API can leave a day out of an answer, or send one no day can be made of, and later
+    /// put it right.
+    @Test(arguments: [true, false])
+    func aCachedMonthThatCantMakeTheDayIsFetchedAgain(isMissing: Bool) async throws {
+        let date = try date(month: 9, day: 26)
+        let stored = isMissing ? nil : StubSunriseSunsetFetcher.daylight(on: "2026-09-26", nightfall: date)
+        try await cache.store(records(for: month(9), replacingTheDayWith: stored), for: SolarMonthKey(place: place, month: month(9)))
+        let provider = makeProvider()
+
+        _ = try await provider.solarDay(for: date, at: place, calendar: calendar)
+        _ = try await provider.solarDay(for: date, at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+
+        #expect(fetcher.requestedMonths.filter { $0 == month(9) }.count == 1)
+    }
+
+    /// The new answer can leave out a day the cached one has.
+    @Test func fetchingAMonthAgainLosesNoDay() async throws {
+        try await cache.store(records(for: month(9), replacingTheDayWith: nil), for: SolarMonthKey(place: place, month: month(9)))
+        let provider = makeProvider()
+        fetcher.omittedDays = ["2026-09-20"]
+        _ = try await provider.solarDay(for: try date(month: 9, day: 26), at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+
+        fetcher.error = SunriseSunsetError.rateLimited(retryAfter: 30)
+        _ = try await provider.solarDay(for: try date(month: 9, day: 20), at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+
+        #expect(fetcher.requestedMonths.filter { $0 == month(9) }.count == 1)
+    }
+
+    @Test func aMonthThatCantBeFetchedAgainStays() async throws {
+        try await cache.store(records(for: month(9), replacingTheDayWith: nil), for: SolarMonthKey(place: place, month: month(9)))
+        let provider = makeProvider()
+        fetcher.error = SunriseSunsetError.badResponse(status: 500)
+
+        await #expect(throws: SunriseSunsetError.badResponse(status: 500)) {
+            try await provider.solarDay(for: try date(month: 9, day: 26), at: place, calendar: calendar)
+        }
+        _ = try await provider.solarDay(for: try date(month: 9, day: 20), at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+    }
+
+    /// Both read the cached month before either asks for it again.
+    @Test func requestsForAnIncompleteMonthShareAFetch() async throws {
+        for month in [month(9), month(10)] {
+            try await cache.store(records(for: month, replacingTheDayWith: nil), for: SolarMonthKey(place: place, month: month))
+        }
+        let provider = makeProvider()
+        fetcher.holdsResponses = true
+        var requests = fetcher.heldRequests.makeAsyncIterator()
+
+        let first = Task { try await provider.solarDay(for: try date(month: 9, day: 26), at: place, calendar: calendar) }
+        let second = Task { try await provider.solarDay(for: try date(month: 9, day: 26), at: place, calendar: calendar) }
+        let request = try #require(await requests.next())
+        request.answer()
+        _ = try await first.value
+        _ = try await second.value
+        await provider.lastPrefetch?.value
+
+        #expect(fetcher.requestedMonths == [month(9)])
+    }
+
+    /// Every day of `month`, with `record` in place of September 26's.
+    private func records(for month: CalendarMonth, replacingTheDayWith record: SolarDayRecord?) -> [SolarDayRecord] {
+        StubSunriseSunsetFetcher.daylight(through: month).compactMap { $0.date == "2026-09-26" ? record : $0 }
+    }
+
     /// August 31's record comes with September's, and March 8 is 23 hours long.
     @Test(arguments: [(9, 1, "2026-08-31"), (3, 9, "2026-03-08")])
     func aDayTakesTheEveningBeforesCrossings(month number: Int, day: Int, before: String) async throws {
@@ -132,5 +200,7 @@ struct SunriseSunsetProviderTests {
         // The month itself loaded, so next month's prefetch started, and it would otherwise
         // store into the directory after the test removes it.
         await provider.lastPrefetch?.value
+
+        #expect(fetcher.requestedMonths == [month(9), month(10)])
     }
 }

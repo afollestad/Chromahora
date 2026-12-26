@@ -66,6 +66,11 @@ struct SunriseSunsetClientTests {
         #expect(query["lng"] == "0.0")
     }
 
+    /// A month fetched again must come from the API, not from memory.
+    @Test func theSessionCachesNothing() {
+        #expect(SunriseSunsetClient.configuration.urlCache == nil)
+    }
+
     private func query(for month: CalendarMonth, at place: Place) throws -> [String: String] {
         let url = SunriseSunsetClient.url(for: month, at: place)
         let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)

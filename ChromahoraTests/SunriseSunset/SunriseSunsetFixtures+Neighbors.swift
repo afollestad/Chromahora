@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Three days in a row, fetched in December 2026, whose crossings fall near midnight.
+/// Three days in a row, fetched in December 2026, whose crossings, or solar noon, fall near midnight.
 extension SunriseSunsetFixtures {
     /// Paris on July 10–12: astronomical dusk falls an hour after midnight.
     static let paris = Fixture(
@@ -168,6 +168,40 @@ extension SunriseSunsetFixtures {
                     "solar_position": {"solar_noon_altitude": 34.17},
                     "astronomical_twilight_begin": 1769694336, "astronomical_twilight_end": 1769655566,
                     "moonrise": 1769633506, "moonset": 1769690725, "moon_phase": "Waxing Gibbous", "moon_illumination": 81.29
+                }
+            ]}
+            """
+    )
+
+    /// San Francisco on December 4–6 windowed to Dubai, where solar noon moves across midnight and
+    /// the 5th has none.
+    static let sanFranciscoInDubai = Fixture(
+        timeZone: "Asia/Dubai",
+        json: """
+            {"days": [
+                {
+                    "date": "2026-12-04", "sunrise": 1796396954, "sunset": 1796345433,
+                    "golden_hour": {"morning": {"begin": 1796395877, "end": 1796399381}, "evening": {"begin": 1796343010, "end": 1796346507}},
+                    "blue_hour": {"morning": {"begin": 1796395209, "end": 1796395877}, "evening": {"begin": 1796346507, "end": 1796347174}},
+                    "solar_position": {"solar_noon_altitude": 29.88},
+                    "astronomical_twilight_begin": 1796391346, "astronomical_twilight_end": 1796351033,
+                    "moonrise": 1796382339, "moonset": 1796333659, "moon_phase": "Waning Crescent", "moon_illumination": 19.97
+                },
+                {
+                    "date": "2026-12-05", "sunrise": 1796483407, "sunset": 1796431827,
+                    "golden_hour": {"morning": {"begin": 1796482329, "end": 1796485839}, "evening": {"begin": 1796429400, "end": 1796432904}},
+                    "blue_hour": {"morning": {"begin": 1796481660, "end": 1796482329}, "evening": {"begin": 1796432904, "end": 1796433572}},
+                    "solar_position": {"solar_noon_altitude": null},
+                    "astronomical_twilight_begin": 1796477793, "astronomical_twilight_end": 1796437434,
+                    "moonrise": 1796472523, "moonset": 1796421597, "moon_phase": "Waning Crescent", "moon_illumination": 12.63
+                },
+                {
+                    "date": "2026-12-06", "sunrise": 1796569860, "sunset": 1796518224,
+                    "golden_hour": {"morning": {"begin": 1796568780, "end": 1796572295}, "evening": {"begin": 1796515793, "end": 1796519302}},
+                    "blue_hour": {"morning": {"begin": 1796568111, "end": 1796568780}, "evening": {"begin": 1796519302, "end": 1796519971}},
+                    "solar_position": {"solar_noon_altitude": 29.76},
+                    "astronomical_twilight_begin": 1796564240, "astronomical_twilight_end": 1796523837,
+                    "moonrise": 1796562707, "moonset": 1796509700, "moon_phase": "Waning Crescent", "moon_illumination": 6.88
                 }
             ]}
             """

@@ -191,6 +191,7 @@ struct SolarDayTests {
         #expect(try make([], noonAltitude: 35).phaseSequence == [.daylight])
         #expect(try make([], noonAltitude: 2.4).phaseSequence == [.goldenHour])
         #expect(try make([], noonAltitude: -11.7).phaseSequence == [.night])
+        #expect(throws: SolarDayError.unknownPhase) { try make([], noonAltitude: nil) }
     }
 
     @Test func makeRejectsChangesThatDontChain() {
@@ -398,7 +399,7 @@ struct SolarDayTests {
 
     private func make(
         _ transitions: [PhaseTransition],
-        noonAltitude: Double = 40,
+        noonAltitude: Double? = 40,
         sunrises: [Date] = [],
         sunsets: [Date] = []
     ) throws -> SolarDay {
