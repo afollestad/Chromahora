@@ -34,6 +34,10 @@ protocol LocationSource {
 struct DevicePlaceProvider: PlaceProvider {
     /// Once permission is settled, how long the app waits for a fix before falling back.
     static let fixTimeout: Duration = .seconds(10)
+    /// A fix taken longer ago than this waits for a newer one, as it could be from before a
+    /// flight. CoreLocation's approximate ones, which the app asks for, can be 20 minutes old
+    /// with no newer one on its way.
+    private nonisolated static let freshness: TimeInterval = 25 * 60
     /// A fix nearer than this to the stored place keeps it. Every fix lies within 7.9 km of its
     /// cell's center, so a couple of km more stops a fix wavering over an edge or corner from
     /// swapping places, which reloads the day and spends a forecast request. It shifts sun times
@@ -68,12 +72,25 @@ struct DevicePlaceProvider: PlaceProvider {
     /// Waits out `timeout`, and tests replace it so they never wait for real.
     var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
+    nonisolated static func isFresh(_ takenAt: Date) -> Bool {
+        abs(takenAt.timeIntervalSinceNow) < freshness
+    }
+
     func lastKnownPlace(in timeZone: TimeZone) -> Place? {
         storedFix(in: timeZone)?.place ?? fallback.lastKnownPlace(in: timeZone)
     }
 
     func currentPlace(in timeZone: TimeZone) async throws -> Place {
-        switch await fix() {
+        let outcome = await fix()
+        if case .denied = outcome {
+            forget()
+        }
+        // A cancelled wait isn't an answer: its fix could be stored under a zone the device has
+        // left, and the fallback could replace a device place.
+        try Task.checkCancellation()
+        switch outcome {
+        case .fix(let fix) where !Self.isFresh(fix.timestamp) && hasChangedZone(to: timeZone):
+            return try await fallback.currentPlace(in: timeZone)
         case .fix(let fix):
             let stored = storedFix(in: timeZone)
             // A widget's fix can come from CoreLocation's cache, older than one the app has since
@@ -91,12 +108,8 @@ struct DevicePlaceProvider: PlaceProvider {
             store(place, takenAt: fix.timestamp, in: timeZone)
             return place
         case .denied:
-            forget()
-            try Task.checkCancellation()
             return try await fallback.currentPlace(in: timeZone)
         case .none:
-            // A cancelled wait isn't an answer, so it mustn't replace a device place with the fallback.
-            try Task.checkCancellation()
             if let stored = storedFix(in: timeZone) {
                 return stored.place
             }
@@ -111,13 +124,14 @@ struct DevicePlaceProvider: PlaceProvider {
     }
     #endif
 
-    /// The first fix, unrounded, with the time it was taken, or whether permission is denied.
-    /// None if no fix arrives within `timeout` of permission settling.
+    /// The first fresh fix, unrounded, with the time it was taken, or whether permission is denied.
+    /// If none arrives within `timeout` of permission settling, the last old one, or none.
     private func fix() async -> Outcome {
         let (settled, settle) = AsyncStream<Void>.makeStream()
         let updates = source.updates()
         return await withTaskGroup(of: Outcome.self) { group in
             group.addTask {
+                var oldFix = Outcome.none
                 for await update in updates {
                     switch update {
                     case .awaitingPermission:
@@ -127,16 +141,21 @@ struct DevicePlaceProvider: PlaceProvider {
                     case .noFix:
                         settle.yield()
                     case let .fix(latitude, longitude, takenAt):
-                        return .fix(CLLocation(
+                        let fix = Outcome.fix(CLLocation(
                             coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
                             altitude: 0,
                             horizontalAccuracy: 0,
                             verticalAccuracy: -1,
                             timestamp: takenAt
                         ))
+                        if Self.isFresh(takenAt) {
+                            return fix
+                        }
+                        oldFix = fix
+                        settle.yield()
                     }
                 }
-                return .none
+                return oldFix
             }
             group.addTask { [sleep, timeout] in
                 // Only a settled permission starts the clock, so a slow answer to the prompt isn't a timeout.
@@ -149,14 +168,25 @@ struct DevicePlaceProvider: PlaceProvider {
             let first = await group.next() ?? .none
             group.cancelAll()
             settle.finish()
+            // The timeout leaves the listener holding any old fix, which it returns once cancelled.
+            if case .none = first {
+                return await group.next() ?? .none
+            }
             return first
         }
     }
 
+    /// Whether the device was in another zone when the stored fix was taken.
+    private func hasChangedZone(to timeZone: TimeZone) -> Bool {
+        storedFix().map { $0.timeZone != timeZone.identifier } ?? false
+    }
+
     private func storedFix(in timeZone: TimeZone) -> StoredFix? {
-        defaults.data(forKey: Self.storageKey)
-            .flatMap { try? JSONDecoder().decode(StoredFix.self, from: $0) }
-            .flatMap { $0.timeZone == timeZone.identifier ? $0 : nil }
+        storedFix().flatMap { $0.timeZone == timeZone.identifier ? $0 : nil }
+    }
+
+    private func storedFix() -> StoredFix? {
+        defaults.data(forKey: Self.storageKey).flatMap { try? JSONDecoder().decode(StoredFix.self, from: $0) }
     }
 
     private func store(_ place: Place, takenAt: Date, in timeZone: TimeZone) {

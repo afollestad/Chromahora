@@ -99,6 +99,75 @@ struct DevicePlaceProviderTests {
         #expect(try await makeProvider().currentPlace(in: chicago) == Place(latitude: 37.34, longitude: -121.89, source: .device))
     }
 
+    /// CoreLocation can answer first with a fix from before a flight.
+    @Test func anOldFixGivesWayToANewOne() async throws {
+        source.script = [
+            .fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-3600)),
+            .fix(latitude: 37.34, longitude: -121.89)
+        ]
+
+        #expect(try await makeProvider().currentPlace(in: chicago) == Place(latitude: 37.34, longitude: -121.89, source: .device))
+    }
+
+    @Test func anOldFixAloneStandsOnceTheTimeoutPasses() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-3600))]
+        let (waits, recordWait) = AsyncStream<Duration>.makeStream()
+        let provider = makeProvider { recordWait.yield($0) }
+
+        #expect(try await provider.currentPlace(in: chicago) == sanFrancisco)
+        recordWait.finish()
+        #expect(await waits.reduce(into: []) { $0.append($1) } == [DevicePlaceProvider.fixTimeout])
+    }
+
+    /// CoreLocation gives an approximate location for up to 20 minutes before finding a new one,
+    /// so the wait for a newer fix would only run out.
+    @Test func anApproximateFixAsOldAsTheyGetIsntWaitedOn() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-20 * 60))]
+        let provider = makeProvider { _ in Issue.record("The timeout started") }
+
+        #expect(try await provider.currentPlace(in: chicago) == sanFrancisco)
+    }
+
+    /// After a flight, CoreLocation can have nothing but a fix from before it, which another app
+    /// can have taken since this one's last.
+    @Test func anOldFixFromBeforeAZoneChangeIsntUsed() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-7200))]
+        #expect(try await makeProvider().currentPlace(in: chicago) == sanFrancisco)
+
+        source.script = [.fix(latitude: 37.62, longitude: -122.38, takenAt: .now.addingTimeInterval(-3600))]
+        #expect(try await makeProvider().currentPlace(in: tokyo) == timeZoneCity)
+        #expect(makeProvider().lastKnownPlace(in: tokyo) == timeZoneCity)
+    }
+
+    /// The zone can also be set by hand, and a fix just taken still places the device.
+    @Test func aFreshFixFromBeforeAZoneChangeStillCounts() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-60))]
+        #expect(try await makeProvider().currentPlace(in: chicago) == sanFrancisco)
+
+        #expect(try await makeProvider().currentPlace(in: tokyo) == sanFrancisco)
+    }
+
+    /// A zone change cancels the lookup, and the old zone mustn't be left holding its fix.
+    @Test func aCancelledWaitKeepsNoOldFix() async throws {
+        source.script = [.fix(latitude: 37.77, longitude: -122.42, takenAt: .now.addingTimeInterval(-3600))]
+        let (waits, recordWait) = AsyncStream<Void>.makeStream()
+        let provider = makeProvider {
+            recordWait.yield()
+            try await Task.sleep(for: $0)
+        }
+
+        let locating = Task { try await provider.currentPlace(in: chicago) }
+        for await _ in waits {
+            break
+        }
+        locating.cancel()
+
+        await #expect(throws: CancellationError.self) {
+            try await locating.value
+        }
+        #expect(provider.lastKnownPlace(in: chicago) == timeZoneCity)
+    }
+
     /// A fix nearby keeps the stored place but its newer time, so a stale fix from elsewhere
     /// can't replace it after.
     @Test func aNearbyFixRefreshesTheStoredTime() async throws {

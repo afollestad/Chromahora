@@ -13,8 +13,6 @@ struct WidgetLocationSource: LocationSource {
     /// How long a reload waits for a fix before using the stored one. WidgetKit gives a reload
     /// only seconds, and the system tends to answer a widget only soon after it was on screen.
     static let timeout: Duration = .seconds(5)
-    /// A fix CoreLocation took this recently answers at once, since places round to 11 km.
-    static let freshness: TimeInterval = 15 * 60
 
     func updates() -> AsyncStream<LocationUpdate> {
         let (updates, continuation) = AsyncStream<LocationUpdate>.makeStream()
@@ -57,7 +55,7 @@ private final class OneShotLocator: NSObject, CLLocationManagerDelegate {
             continuation.finish()
             return
         }
-        if let location = manager.location, abs(location.timestamp.timeIntervalSinceNow) < WidgetLocationSource.freshness {
+        if let location = manager.location, DevicePlaceProvider.isFresh(location.timestamp) {
             finish(with: location)
             return
         }
