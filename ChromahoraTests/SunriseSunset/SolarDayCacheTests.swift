@@ -44,6 +44,25 @@ struct SolarDayCacheTests {
         #expect(await cache.summary().fileNames.isEmpty)
     }
 
+    /// A kept place keeps every month and zone it was read in, and a place in the next cell goes.
+    @Test func removingOtherPlacesKeepsEveryMonthAndZone() async throws {
+        let cache = SolarDayCache(directory: directory)
+        let neighbor = Place(latitude: 41.85, longitude: -87.75, source: .device)
+        let inTokyo = CalendarMonth(year: 2026, month: 9, timeZone: TimeZone(identifier: "Asia/Tokyo") ?? .gmt)
+        let kept = [key(month: 9), key(month: 10), SolarMonthKey(place: place, month: inTokyo)]
+        let other = SolarMonthKey(place: neighbor, month: key(month: 9).month)
+        for key in kept + [other] {
+            try await cache.store(StubSunriseSunsetFetcher.daylight(through: key.month), for: key)
+        }
+
+        await cache.removeAll(except: [place])
+
+        for key in kept {
+            #expect(await cache.records(for: key) != nil)
+        }
+        #expect(await cache.records(for: other) == nil)
+    }
+
     /// With now in mid-September, August is last month and stays, while July goes, as does
     /// any file from another format version.
     @Test func pruneKeepsLastMonthOnward() async throws {

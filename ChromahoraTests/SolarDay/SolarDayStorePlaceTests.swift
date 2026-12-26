@@ -268,6 +268,15 @@ struct SolarDayStorePlaceTests {
         #expect(store.locateCount == locateCount)
     }
 
+    /// The device's own is read in its zone, where a fix is stored, not in the chosen place's.
+    @Test func aChosenPlaceIsInUseBesideTheDevices() {
+        let store = makeStore()
+        store.choose(kyoto, now: monday)
+
+        #expect(store.placesInUse == [kyoto, MockPlaceProvider.sanFrancisco])
+        #expect(places.lastKnownTimeZones.last == .gmt)
+    }
+
     /// No lookup runs for a chosen place, so none reports that location was turned off meanwhile,
     /// beside the app or while it was away.
     @Test func theDevicesPlaceIsForgottenBehindAChosenOne() async {

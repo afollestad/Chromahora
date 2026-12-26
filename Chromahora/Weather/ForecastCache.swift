@@ -20,6 +20,10 @@ nonisolated struct ForecastKey: Hashable, Codable, Sendable {
         self.end = end
     }
 
+    func isFor(_ place: Place) -> Bool {
+        latitudeTenths == place.latitudeTenths && longitudeTenths == place.longitudeTenths
+    }
+
     func isSamePlace(as other: ForecastKey) -> Bool {
         latitudeTenths == other.latitudeTenths && longitudeTenths == other.longitudeTenths
     }
@@ -85,7 +89,7 @@ actor ForecastCache {
     /// The most recent request for `place`, whatever window it covered, as `CachedForecastProvider` reads it.
     func latestRecord(at place: Place) -> ForecastRecord? {
         records()
-            .filter { $0.key.latitudeTenths == place.latitudeTenths && $0.key.longitudeTenths == place.longitudeTenths }
+            .filter { $0.key.isFor(place) }
             .max { $0.attemptedAt < $1.attemptedAt }
     }
 
@@ -106,6 +110,12 @@ actor ForecastCache {
 
     func removeAll() {
         try? FileManager.default.removeItem(at: file)
+    }
+
+    /// Drops the records for any place but `places`.
+    func removeAll(except places: [Place]) {
+        let kept = records().filter { record in places.contains { record.key.isFor($0) } }
+        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
     }
 
     /// Every stored record. A file in any other shape, including the single record it once held,

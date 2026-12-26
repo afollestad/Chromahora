@@ -65,6 +65,18 @@ struct ForecastCacheTests {
         #expect(await relaunched.latestRecord() == other)
     }
 
+    @Test func removingOtherPlacesKeepsTheRest() async {
+        let cache = ForecastCache(directory: directory)
+        let other = record(at: otherPlace)
+        await cache.store(record)
+        await cache.store(other)
+
+        await cache.removeAll(except: [place])
+
+        #expect(await cache.record(for: record.key) == record)
+        #expect(await cache.record(for: other.key) == nil)
+    }
+
     /// The answer to a request replaces the attempt stored before it.
     @Test func aRecordReplacesTheOneForItsKey() async {
         let cache = ForecastCache(directory: directory)

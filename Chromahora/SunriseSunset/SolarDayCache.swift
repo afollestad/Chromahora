@@ -91,8 +91,16 @@ actor SolarDayCache {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// As in `v3_2026-09_378_-1224_America-Los_Angeles.json`: the version and month come
-    /// first, so `prune` can read them without parsing the zone.
+    /// Deletes every month for any place but `places`.
+    func removeAll(except places: [Place]) {
+        let kept = places.map { ["\($0.latitudeTenths)", "\($0.longitudeTenths)"] }
+        for name in fileNames() where !kept.contains(name.split(separator: "_").dropFirst(2).prefix(2).map(String.init)) {
+            try? FileManager.default.removeItem(at: directory.appending(path: name))
+        }
+    }
+
+    /// As in `v3_2026-09_378_-1224_America-Los_Angeles.json`: the version, month and place come
+    /// first, so `prune` and `removeAll(except:)` can read them without parsing the zone.
     private func url(for key: SolarMonthKey) -> URL {
         let zone = key.month.timeZone.identifier.replacingOccurrences(of: "/", with: "-")
         let name = "v\(Self.formatVersion)_\(key.month.name)_\(key.latitudeTenths)_\(key.longitudeTenths)_\(zone).json"

@@ -61,6 +61,9 @@ struct ContentView: View {
             }
         }
         .dayLoading(store: store, weather: weather, placeNames: placeNames, nowOverride: nowOverride)
+        .onAppear {
+            recentPlaces.follow(store)
+        }
         // WidgetKit hands the app every link a widget holds, so the credits' links, which the
         // services' terms ask for, pass through here on their way to Safari. Matched by host,
         // in case the system normalizes a path on the way.
@@ -93,6 +96,7 @@ struct ContentView: View {
             } else {
                 store.useCurrentLocation(now: now)
             }
+            recentPlaces.finishClearing()
         }
     }
 

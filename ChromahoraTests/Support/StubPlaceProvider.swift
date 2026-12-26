@@ -28,6 +28,8 @@ final class StubPlaceProvider: PlaceProvider {
     /// Thrown for every request while set.
     var error: (any Error)?
     var holdsResponses = false
+    /// The zone of each `lastKnownPlace` request, in order.
+    private(set) var lastKnownTimeZones: [TimeZone] = []
     /// The zone of each `currentPlace` request, in order.
     private(set) var requestedTimeZones: [TimeZone] = []
     var isDenied = false
@@ -41,7 +43,8 @@ final class StubPlaceProvider: PlaceProvider {
     }
 
     func lastKnownPlace(in timeZone: TimeZone) -> Place? {
-        lastKnown
+        lastKnownTimeZones.append(timeZone)
+        return lastKnown
     }
 
     func forgetIfDenied() -> Bool {

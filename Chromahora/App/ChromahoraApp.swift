@@ -25,7 +25,7 @@ struct ChromahoraApp: App {
     /// recent in the others.
     private let placeSearch = MapKitPlaceSearch()
     private let placeNames: PlaceNames
-    private let recentPlaces = RecentPlaces()
+    private let recentPlaces: RecentPlaces
     #if DEBUG
     @State private var debug: DebugSettings
     #endif
@@ -36,6 +36,10 @@ struct ChromahoraApp: App {
         let placeProvider = DevicePlaceProvider(source: CoreLocationSource())
         let forecastCache = ForecastCache()
         let weatherProvider = ThrottledWeatherProvider(base: WeatherKitProvider(), cache: forecastCache)
+        recentPlaces = RecentPlaces { [cache] kept in
+            await cache.removeAll(except: kept)
+            await forecastCache.removeAll(except: kept)
+        }
         #if DEBUG
         let debug = DebugSettings.fromLaunchArguments()
         debug.cache = cache

@@ -95,6 +95,11 @@ final class SolarDayStore {
         place = placeProvider.lastKnownPlace(in: calendar.timeZone)
     }
 
+    /// The place days load for, and the device's own, which a chosen one gives way to.
+    var placesInUse: [Place] {
+        [place, placeProvider.lastKnownPlace(in: deviceTimeZone)].compactMap { $0 }
+    }
+
     /// Whether days are for a place the person chose rather than the device's.
     var isPlaceChosen: Bool {
         if case .chosen = place?.source { true } else { false }
