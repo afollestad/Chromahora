@@ -48,25 +48,29 @@ final class StubSunriseSunsetFetcher: SunriseSunsetFetching {
         }
     }
 
-    /// A record for each day of `month`, with the sun above +6° all day.
+    /// A record for each day of `month` and the day before it, with the sun above +6° all day.
     nonisolated static func daylight(through month: CalendarMonth) -> [SolarDayRecord] {
         let lastDay = Int(month.lastDay.suffix(2)) ?? 28
+        let names = [month.previous.lastDay] + (1...lastDay).map { String(format: "%@-%02d", month.name, $0) }
+        return names.map { daylight(on: $0) }
+    }
+
+    /// The record for `date`, as `yyyy-MM-dd`, with the sun above +6° all day but for `sunset`.
+    nonisolated static func daylight(on date: String, sunset: Date? = nil) -> SolarDayRecord {
         let none = SolarDayRecord.Twilight(morning: .init(begin: nil, end: nil), evening: .init(begin: nil, end: nil))
-        return (1...lastDay).map { day in
-            SolarDayRecord(
-                date: String(format: "%@-%02d", month.name, day),
-                sunrise: nil,
-                sunset: nil,
-                goldenHour: none,
-                blueHour: none,
-                solarPosition: .init(solarNoonAltitude: 40),
-                astronomicalTwilightBegin: nil,
-                astronomicalTwilightEnd: nil,
-                moonrise: nil,
-                moonset: nil,
-                moonPhase: nil,
-                moonIllumination: nil
-            )
-        }
+        return SolarDayRecord(
+            date: date,
+            sunrise: nil,
+            sunset: sunset,
+            goldenHour: none,
+            blueHour: none,
+            solarPosition: .init(solarNoonAltitude: 40),
+            astronomicalTwilightBegin: nil,
+            astronomicalTwilightEnd: nil,
+            moonrise: nil,
+            moonset: nil,
+            moonPhase: nil,
+            moonIllumination: nil
+        )
     }
 }

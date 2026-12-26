@@ -37,11 +37,10 @@ struct DayDetails: View {
 
     /// The forecast hour holding a sunrise or sunset.
     private struct HorizonSky: Identifiable {
-        let title: String
-        let event: Date
+        let event: SolarEvent
         let hour: SkyHour
 
-        var id: String { title }
+        var id: String { event.id }
     }
 
     /// What the weather section lists for the day, which leaves it out when there's nothing.
@@ -121,7 +120,7 @@ struct DayDetails: View {
 
     @ViewBuilder
     private var sun: some View {
-        let events = day.events.sorted { $0.date < $1.date }
+        let events = day.events
         if !events.isEmpty {
             section("Sun") {
                 ForEach(events) { event in
@@ -202,8 +201,8 @@ struct DayDetails: View {
         WeatherRows(
             spells: weather.filter { $0.span(within: day) != nil },
             peak: SkyHour.peakUV(on: day, in: hours),
-            skies: day.events.sorted { $0.date < $1.date }.compactMap { event in
-                SkyHour.hour(containing: event.date, in: hours).map { HorizonSky(title: "\(event.title) sky", event: event.date, hour: $0) }
+            skies: day.events.compactMap { event in
+                SkyHour.hour(containing: event.date, in: hours).map { HorizonSky(event: event, hour: $0) }
             }
         )
     }
@@ -279,14 +278,17 @@ struct DayDetails: View {
         let clouds = [("low", hour.lowCloud), ("mid", hour.midCloud), ("high", hour.highCloud)]
             .map { "\($0) \($1.formatted(Self.percent))" }
             .joined(separator: ", ")
+        let title = "\(sky.event.title) sky"
+        // Only the time tells the skies of a day's two sunsets apart.
+        let time = day.events.filter { $0.kind == sky.event.kind }.count > 1 ? day.timeText(sky.event.date) : nil
         // Without "cloud", so the layers fit a line beside the title; the info button says what they are.
         let reading = DetailReading(
             topic: .horizonSky,
-            title: sky.title,
-            details: [clouds.prefix(1).uppercased() + clouds.dropFirst(), "Visibility \(visibility(of: hour, width: .abbreviated))"],
-            label: "\(sky.title), cloud \(clouds), visibility \(visibility(of: hour, width: .wide))"
+            title: title,
+            details: [time, clouds.prefix(1).uppercased() + clouds.dropFirst(), "Visibility \(visibility(of: hour, width: .abbreviated))"],
+            label: [title, time, "cloud \(clouds)", "visibility \(visibility(of: hour, width: .wide))"].compactMap(\.self).joined(separator: ", ")
         )
-        return row(reading, to: sky.event) {
+        return row(reading, to: sky.event.date) {
             icon("cloud.sun.fill")
         }
     }

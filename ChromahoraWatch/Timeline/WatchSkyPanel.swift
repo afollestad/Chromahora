@@ -266,7 +266,7 @@ struct WatchSkyPanel: View {
         var markers = day.segments
             .filter { $0.interval.start > day.dayStart && span.contains($0.interval.start) }
             .map { Marker(id: "phase-\($0.id)", date: $0.interval.start, kind: .phase($0)) }
-        markers += day.events.filter { span.contains($0.date) }.map { Marker(id: $0.title, date: $0.date, kind: .event($0)) }
+        markers += day.events.filter { span.contains($0.date) }.map { Marker(id: $0.id, date: $0.date, kind: .event($0)) }
         if span.contains(now) {
             markers.append(Marker(id: "Now", date: now, kind: .now))
         }

@@ -107,7 +107,7 @@ struct WatchSummaryCard: View {
 
     @ViewBuilder
     private var otherDay: some View {
-        let events = day.events.sorted { $0.date < $1.date }
+        let events = day.events
         if events.isEmpty {
             // Without a sunrise or sunset, as near the poles, the brightest phase the day reaches,
             // which a polar day or night holds all day.

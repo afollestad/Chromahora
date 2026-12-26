@@ -12,12 +12,13 @@ struct SunriseSunsetClientTests {
     private let chicago = TimeZone(identifier: "America/Chicago") ?? .gmt
     private let place = Place(latitude: 41.85, longitude: -87.65, source: .timeZone("America/Chicago"))
 
-    @Test func asksForAWholeMonthInTheDevicesZone() throws {
+    /// The first day takes crossings from the evening before.
+    @Test func asksForAWholeMonthAndTheDayBeforeInTheDevicesZone() throws {
         let query = try query(for: CalendarMonth(year: 2026, month: 9, timeZone: chicago), at: place)
 
         #expect(query["lat"] == String(place.latitude))
         #expect(query["lng"] == String(place.longitude))
-        #expect(query["date_start"] == "2026-09-01")
+        #expect(query["date_start"] == "2026-08-31")
         #expect(query["date_end"] == "2026-09-30")
         #expect(query["tz"] == "America/Chicago")
         #expect(query["time_format"] == "unix")
@@ -25,16 +26,22 @@ struct SunriseSunsetClientTests {
 
     @Test(arguments: [(2026, "2026-02-28"), (2028, "2028-02-29")])
     func februaryEndsOnItsLastDay(year: Int, lastDay: String) throws {
-        let query = try query(for: CalendarMonth(year: year, month: 2, timeZone: chicago), at: place)
+        let february = try query(for: CalendarMonth(year: year, month: 2, timeZone: chicago), at: place)
+        let march = try query(for: CalendarMonth(year: year, month: 3, timeZone: chicago), at: place)
 
-        #expect(query["date_end"] == lastDay)
+        #expect(february["date_end"] == lastDay)
+        #expect(march["date_start"] == lastDay)
+    }
+
+    @Test func januaryStartsWithTheYearBefore() throws {
+        #expect(try query(for: CalendarMonth(year: 2027, month: 1, timeZone: chicago), at: place)["date_start"] == "2026-12-31")
     }
 
     /// Chicago springs forward on March 8, 2026, which leaves the month's days alone.
     @Test func aDaylightSavingMonthKeepsItsDays() throws {
         let query = try query(for: CalendarMonth(year: 2026, month: 3, timeZone: chicago), at: place)
 
-        #expect(query["date_start"] == "2026-03-01")
+        #expect(query["date_start"] == "2026-02-28")
         #expect(query["date_end"] == "2026-03-31")
     }
 

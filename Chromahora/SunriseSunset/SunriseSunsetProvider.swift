@@ -7,7 +7,7 @@ import Foundation
 
 /// Serves days from sunrise-sunset.org a month at a time, through `SolarDayCache`.
 ///
-/// A month is 27 KB and one request, so fetching whole months makes most day changes
+/// A month is 28 KB and one request, so fetching whole months makes most day changes
 /// cache hits. After each answer it prefetches the next month, so crossing into it is too.
 final class SunriseSunsetProvider: SolarDayProvider {
     private let fetcher: any SunriseSunsetFetching
@@ -33,11 +33,7 @@ final class SunriseSunsetProvider: SolarDayProvider {
         let records = try await records(for: key)
         prefetch(key.next)
 
-        let dayName = key.month.dayName(of: dayStart)
-        guard let record = records.first(where: { $0.date == dayName }) else {
-            throw SunriseSunsetError.missingDay
-        }
-        return try record.solarDay(calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
     }
 
     /// Reads the month from the cache, or fetches and stores it. The work runs in a task

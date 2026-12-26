@@ -159,8 +159,12 @@ nonisolated struct SolarEvent: Identifiable, Sendable {
     let date: Date
     /// The SF Symbol the day panel lists it with.
     let symbolName: String
+    /// How many of its kind come before it in the day: 1 for the second sunset of a day near the
+    /// poles that has one just after midnight and another just before the next.
+    let ordinal: Int
 
-    var id: String { title }
+    /// Not by date, so a sunrise keeps its identity from one day to the next and glides there.
+    var id: String { "\(title) \(ordinal)" }
 }
 
 /// A whole hour within the day, used for the timeline ruler.
@@ -189,8 +193,10 @@ nonisolated struct SolarDay: Equatable, Sendable {
     /// In time order, strictly between `dayStart` and `dayEnd`.
     let transitions: [PhaseTransition]
 
-    let sunrise: Date?
-    let sunset: Date?
+    /// In time order, within the day. Usually one of each, but near the poles a day can have none,
+    /// or two sunsets, as when they move from just after midnight to just before it.
+    let sunrises: [Date]
+    let sunsets: [Date]
 
     /// When the sun is more than 18° below the horizon, in time order. Defaulted, like `moon`,
     /// so fixed days without them still build.
@@ -236,11 +242,13 @@ nonisolated struct SolarDay: Equatable, Sendable {
         segments.map(\.phase)
     }
 
+    /// The sunrises and sunsets, in time order.
     var events: [SolarEvent] {
-        let crossings = [(SolarEvent.Kind.sunrise, "Sunrise", "sunrise.fill", sunrise), (.sunset, "Sunset", "sunset.fill", sunset)]
-        return crossings.compactMap { kind, title, symbolName, date in
-            date.map { SolarEvent(kind: kind, title: title, date: $0, symbolName: symbolName) }
+        let crossings = [(SolarEvent.Kind.sunrise, "Sunrise", "sunrise.fill", sunrises), (.sunset, "Sunset", "sunset.fill", sunsets)]
+        return crossings.flatMap { kind, title, symbolName, dates in
+            dates.enumerated().map { SolarEvent(kind: kind, title: title, date: $1, symbolName: symbolName, ordinal: $0) }
         }
+        .sorted { $0.date < $1.date }
     }
 
     /// Every whole hour between the day's midnights. Daylight saving changes make
@@ -293,12 +301,13 @@ nonisolated extension SolarDay {
         var transitions: [PhaseTransition]
         /// The sun's altitude at solar noon, in degrees, which names the phase of a day with no changes.
         var noonAltitude: Double
-        var sunrise: Date?
-        var sunset: Date?
-        /// The morning crossing out of astronomical night and the evening one into it, in
-        /// either order, or nil when the day has none, as when the sun doesn't reach -18°.
-        var astronomicalDawn: Date?
-        var astronomicalDusk: Date?
+        /// These, like the changes, come in any order and may fall outside the day.
+        var sunrises: [Date] = []
+        var sunsets: [Date] = []
+        /// The crossings out of astronomical night and into it, or none when the sun doesn't
+        /// reach -18° around the day.
+        var astronomicalDawns: [Date] = []
+        var astronomicalDusks: [Date] = []
         var moon: Moon?
     }
 
@@ -338,11 +347,11 @@ nonisolated extension SolarDay {
             dayEnd: dayEnd,
             initialPhase: initialPhase,
             transitions: inside,
-            sunrise: readings.sunrise.flatMap { range.contains($0) ? $0 : nil },
-            sunset: readings.sunset.flatMap { range.contains($0) ? $0 : nil },
+            sunrises: readings.sunrises.filter(range.contains).sorted(),
+            sunsets: readings.sunsets.filter(range.contains).sorted(),
             astronomicalNight: astronomicalNight(
-                dawn: readings.astronomicalDawn,
-                dusk: readings.astronomicalDusk,
+                dawns: readings.astronomicalDawns,
+                dusks: readings.astronomicalDusks,
                 noonAltitude: readings.noonAltitude,
                 in: range
             ),
@@ -357,13 +366,11 @@ nonisolated extension SolarDay {
         )
     }
 
-    /// The spans of `range` in astronomical night, from the crossings out of it at `dawn` and
-    /// into it at `dusk`. With neither, the whole day is in it only if even noon is below -18°.
+    /// The spans of `range` in astronomical night, from the crossings out of it at `dawns` and
+    /// into it at `dusks`. With none, the whole day is in it only if even noon is below -18°.
     /// It never throws, since the night sky only adds to a day whose phases already chain.
-    static func astronomicalNight(dawn: Date?, dusk: Date?, noonAltitude: Double, in range: Range<Date>) -> [DateInterval] {
-        let crossings = [(dawn, false), (dusk, true)].compactMap { date, entersDark in
-            date.map { Crossing(date: $0, enters: entersDark) }
-        }
+    static func astronomicalNight(dawns: [Date], dusks: [Date], noonAltitude: Double, in range: Range<Date>) -> [DateInterval] {
+        let crossings = dawns.map { Crossing(date: $0, enters: false) } + dusks.map { Crossing(date: $0, enters: true) }
         return spans(of: crossings, in: range, otherwise: noonAltitude < -18)
     }
 

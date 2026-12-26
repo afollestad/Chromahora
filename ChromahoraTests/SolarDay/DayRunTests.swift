@@ -274,8 +274,8 @@ struct DayRunTests {
                 PhaseTransition(date: try time(0, 4), from: .daylight, into: .goldenHour),
                 PhaseTransition(date: try time(1, 24), from: .goldenHour, into: .daylight)
             ],
-            sunrise: nil,
-            sunset: nil
+            sunrises: [],
+            sunsets: []
         )
 
         let ends = DayRun(day).ends(of: day)

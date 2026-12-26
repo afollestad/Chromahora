@@ -34,9 +34,8 @@ nonisolated struct SolarMonthKey: Hashable, Sendable {
 /// A place and date always have the same sun times, so nothing expires. The files live in
 /// Caches, where the system may purge them, since they can always be fetched again.
 actor SolarDayCache {
-    /// Part of every file name. Bump it when `SolarDayRecord`'s stored shape changes, and
-    /// `prune` deletes the files written in the old one.
-    static let formatVersion = 2
+    /// Part of every file name, so files in an older format are never read and `prune` deletes them.
+    static let formatVersion = 3
 
     struct Summary: Equatable, Sendable {
         let fileNames: [String]
@@ -92,7 +91,7 @@ actor SolarDayCache {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// As in `v2_2026-09_378_-1224_America-Los_Angeles.json`: the version and month come
+    /// As in `v3_2026-09_378_-1224_America-Los_Angeles.json`: the version and month come
     /// first, so `prune` can read them without parsing the zone.
     private func url(for key: SolarMonthKey) -> URL {
         let zone = key.month.timeZone.identifier.replacingOccurrences(of: "/", with: "-")

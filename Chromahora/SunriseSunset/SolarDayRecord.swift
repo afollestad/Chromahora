@@ -59,10 +59,10 @@ nonisolated struct SolarDayRecord: Codable, Equatable, Sendable {
         return SolarDay.Readings(
             transitions: transitions,
             noonAltitude: solarPosition.solarNoonAltitude,
-            sunrise: sunrise,
-            sunset: sunset,
-            astronomicalDawn: astronomicalTwilightBegin,
-            astronomicalDusk: astronomicalTwilightEnd,
+            sunrises: [sunrise].compactMap(\.self),
+            sunsets: [sunset].compactMap(\.self),
+            astronomicalDawns: [astronomicalTwilightBegin].compactMap(\.self),
+            astronomicalDusks: [astronomicalTwilightEnd].compactMap(\.self),
             moon: SolarDay.Moon(
                 phase: moonPhase.flatMap(MoonPhase.init(rawValue:)),
                 illumination: moonIllumination.map { $0 / 100 },
@@ -72,8 +72,28 @@ nonisolated struct SolarDayRecord: Codable, Equatable, Sendable {
         )
     }
 
-    func solarDay(calendar: Calendar, dayStart: Date, dayEnd: Date) throws -> SolarDay {
-        try SolarDay.make(calendar: calendar, dayStart: dayStart, dayEnd: dayEnd, readings: readings)
+    /// The day from `dayStart` to `dayEnd`, from its own record among `records` and the evening
+    /// crossings within it that the day before's holds, if that's there. The API files an evening's
+    /// crossings under the date the evening began on, even those after midnight.
+    ///
+    /// The day before's other crossings stay out, since the API has room for one of each a date,
+    /// and one that moves across midnight goes missing, which breaks the chain between days.
+    static func solarDay(from records: [SolarDayRecord], calendar: Calendar, dayStart: Date, dayEnd: Date) throws -> SolarDay {
+        let month = CalendarMonth(containing: dayStart, in: calendar.timeZone)
+        func reported(on date: Date) -> SolarDay.Readings? {
+            let name = month.dayName(of: date)
+            return records.first { $0.date == name }?.readings
+        }
+        guard var readings = reported(on: dayStart) else {
+            throw SunriseSunsetError.missingDay
+        }
+        if let before = reported(on: dayStart.addingTimeInterval(-1)) {
+            let day = dayStart..<dayEnd
+            readings.transitions += before.transitions.filter { day.contains($0.date) }
+            readings.sunsets += before.sunsets.filter(day.contains)
+            readings.astronomicalDusks += before.astronomicalDusks.filter(day.contains)
+        }
+        return try SolarDay.make(calendar: calendar, dayStart: dayStart, dayEnd: dayEnd, readings: readings)
     }
 
     /// Reads and writes the API's snake-case keys and epoch seconds, for responses and the cache alike.
@@ -118,13 +138,15 @@ nonisolated struct CalendarMonth: Hashable, Sendable {
             : CalendarMonth(year: year, month: month + 1, timeZone: timeZone)
     }
 
+    var previous: CalendarMonth {
+        month == 1
+            ? CalendarMonth(year: year - 1, month: 12, timeZone: timeZone)
+            : CalendarMonth(year: year, month: month - 1, timeZone: timeZone)
+    }
+
     /// As in `2026-09`.
     var name: String {
         String(format: "%04d-%02d", year, month)
-    }
-
-    var firstDay: String {
-        "\(name)-01"
     }
 
     var lastDay: String {

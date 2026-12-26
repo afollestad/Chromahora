@@ -15,7 +15,8 @@ nonisolated enum SunriseSunsetError: Error, Equatable {
 
 /// Fetches days from sunrise-sunset.org. A protocol so tests can answer instead.
 protocol SunriseSunsetFetching {
-    /// Every day of `month` at `place`, windowed to `month`'s time zone.
+    /// Every day of `month` at `place` and the day before it, whose evening can run into the
+    /// month's first day, windowed to `month`'s time zone.
     func records(for month: CalendarMonth, at place: Place) async throws -> [SolarDayRecord]
 }
 
@@ -64,7 +65,7 @@ struct SunriseSunsetClient: SunriseSunsetFetching {
         components.queryItems = [
             URLQueryItem(name: "lat", value: String(place.latitude)),
             URLQueryItem(name: "lng", value: String(place.longitude)),
-            URLQueryItem(name: "date_start", value: month.firstDay),
+            URLQueryItem(name: "date_start", value: month.previous.lastDay),
             URLQueryItem(name: "date_end", value: month.lastDay),
             URLQueryItem(name: "tz", value: month.timeZone.identifier),
             URLQueryItem(name: "time_format", value: "unix")

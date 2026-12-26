@@ -79,6 +79,23 @@ struct SunriseSunsetProviderTests {
         #expect(fetcher.requestedMonths == [month(9), month(10)])
     }
 
+    /// August 31's record comes with September's, and March 8 is 23 hours long.
+    @Test(arguments: [(9, 1, "2026-08-31"), (3, 9, "2026-03-08")])
+    func aDayTakesTheEveningBeforesCrossings(month number: Int, day: Int, before: String) async throws {
+        let date = try date(month: number, day: day)
+        let sunset = calendar.startOfDay(for: date).addingTimeInterval(30 * 60)
+        var records = StubSunriseSunsetFetcher.daylight(through: month(number))
+        let index = try #require(records.firstIndex { $0.date == before })
+        records[index] = StubSunriseSunsetFetcher.daylight(on: before, sunset: sunset)
+        try await cache.store(records, for: SolarMonthKey(place: place, month: month(number)))
+        let provider = makeProvider()
+
+        let day = try await provider.solarDay(for: date, at: place, calendar: calendar)
+        await provider.lastPrefetch?.value
+
+        #expect(day.sunsets == [sunset])
+    }
+
     @Test func aFailedFetchIsTriedAgain() async throws {
         let provider = makeProvider()
         fetcher.error = SunriseSunsetError.badResponse(status: 500)

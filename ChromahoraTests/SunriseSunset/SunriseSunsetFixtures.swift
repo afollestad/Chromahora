@@ -150,40 +150,6 @@ enum SunriseSunsetFixtures {
             """
     )
 
-    /// St. Petersburg on June 21: blue hour runs past midnight at both ends.
-    static let stPetersburg = Fixture(
-        timeZone: "Europe/Moscow",
-        json: """
-            {
-                "tzid": "Europe/Moscow",
-                "lat": 59.9,
-                "lng": 30.3,
-                "days": [
-                    {
-                        "date": "2026-06-21",
-                        "sunrise": 1782002141,
-                        "sunset": 1782069932,
-                        "golden_hour": {
-                            "morning": {"begin": 1781999050, "end": 1782006901},
-                            "evening": {"begin": 1782065172, "end": 1782073022}
-                        },
-                        "blue_hour": {
-                            "morning": {"begin": 1781995910, "end": 1781999050},
-                            "evening": {"begin": 1782073022, "end": 1781989749}
-                        },
-                        "solar_position": {"solar_noon_altitude": 53.54},
-                        "astronomical_twilight_begin": null,
-                        "astronomical_twilight_end": null,
-                        "moonrise": 1782034266,
-                        "moonset": 1781991515,
-                        "moon_phase": "First Quarter",
-                        "moon_illumination": 44.39
-                    }
-                ]
-            }
-            """
-    )
-
     /// Tromsø on December 10: blue, golden and blue again, with no sunrise.
     static let tromso = Fixture(
         timeZone: "Europe/Oslo",

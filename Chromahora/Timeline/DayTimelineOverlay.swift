@@ -351,7 +351,7 @@ struct DayTimelineOverlay: View {
     /// for them. "Now" only appears when the current time falls on this day, and a spell under
     /// way at midnight is marked there.
     private func placedMarkers(size: CGSize) -> [PlacedMarker] {
-        var markers = day.events.map { Marker(id: $0.title, date: $0.date, kind: .event($0.title)) }
+        var markers = day.events.map { Marker(id: $0.id, date: $0.date, kind: .event($0.title)) }
         if day.contains(now) {
             markers.append(Marker(id: "Now", date: now, kind: .now))
         }

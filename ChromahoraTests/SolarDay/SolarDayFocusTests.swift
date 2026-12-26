@@ -24,6 +24,30 @@ struct SolarDayFocusTests {
         #expect(day.focusDate(now: day.dayEnd.addingTimeInterval(3600)) == daylight.midpoint)
     }
 
+    /// Longyearbyen's early August has a few minutes of daylight left just after midnight.
+    @Test func focusesOnTheLongestDaylight() throws {
+        let mock = SolarDay.mock(for: date, calendar: calendar)
+        func at(_ hours: Double) -> Date {
+            mock.dayStart.addingTimeInterval(hours * 60 * 60)
+        }
+        let day = SolarDay(
+            calendar: calendar,
+            dayStart: mock.dayStart,
+            dayEnd: mock.dayEnd,
+            initialPhase: .daylight,
+            transitions: [
+                PhaseTransition(date: at(0.25), from: .daylight, into: .goldenHour),
+                PhaseTransition(date: at(2), from: .goldenHour, into: .daylight)
+            ],
+            sunrises: [],
+            sunsets: []
+        )
+
+        let longest = try #require(day.segments.last)
+
+        #expect(day.focusDate(now: day.dayEnd.addingTimeInterval(3600)) == longest.midpoint)
+    }
+
     /// A winter day that never reaches daylight centers on its golden hour instead.
     @Test func focusesOnGoldenHourWithoutDaylight() throws {
         let day = SolarDay.mock(.allDayGolden, for: date, calendar: calendar)

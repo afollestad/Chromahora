@@ -143,8 +143,8 @@ nonisolated enum MockScenario: String, CaseIterable, Identifiable, Sendable {
 }
 
 nonisolated extension MockScenario {
-    /// What the API would report for this scenario on the day starting at `dayStart`, which
-    /// `SolarDay.mock` builds unchecked and a test runs through `make`.
+    /// This scenario's crossings on the day starting at `dayStart`, which `SolarDay.mock` builds
+    /// unchecked and a test runs through `make`.
     func readings(from dayStart: Date, calendar: Calendar) -> SolarDay.Readings {
         func at(_ time: ClockTime) -> Date {
             calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: dayStart)
@@ -160,10 +160,10 @@ nonisolated extension MockScenario {
         return SolarDay.Readings(
             transitions: transitions,
             noonAltitude: noonAltitude,
-            sunrise: shape.sunrise.map(at),
-            sunset: shape.sunset.map(at),
-            astronomicalDawn: shape.astronomicalDawn.map(at),
-            astronomicalDusk: shape.astronomicalDusk.map(at),
+            sunrises: [shape.sunrise].compactMap(\.self).map(at),
+            sunsets: [shape.sunset].compactMap(\.self).map(at),
+            astronomicalDawns: [shape.astronomicalDawn].compactMap(\.self).map(at),
+            astronomicalDusks: [shape.astronomicalDusk].compactMap(\.self).map(at),
             moon: SolarDay.Moon(phase: moon.phase, illumination: moon.illumination / 100, rise: moon.rise.map(at), set: moon.set.map(at))
         )
     }
@@ -186,11 +186,11 @@ nonisolated extension SolarDay {
             dayEnd: dayEnd,
             initialPhase: scenario.shape.initial,
             transitions: readings.transitions,
-            sunrise: readings.sunrise,
-            sunset: readings.sunset,
+            sunrises: readings.sunrises,
+            sunsets: readings.sunsets,
             astronomicalNight: astronomicalNight(
-                dawn: readings.astronomicalDawn,
-                dusk: readings.astronomicalDusk,
+                dawns: readings.astronomicalDawns,
+                dusks: readings.astronomicalDusks,
                 noonAltitude: readings.noonAltitude,
                 in: dayStart..<dayEnd
             ),

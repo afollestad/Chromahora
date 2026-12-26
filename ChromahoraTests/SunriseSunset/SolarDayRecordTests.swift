@@ -38,6 +38,50 @@ struct SolarDayRecordTests {
         #expect(day.phaseSequence == SolarDay.mock(scenario).phaseSequence)
     }
 
+    // MARK: Crossings after midnight
+
+    /// Dusk on the night of July 10 is at 1:03 AM on the 11th, so the 11th's dark starts there, and its own
+    /// dusk is on the 12th.
+    @Test func astronomicalNightStartsAtADuskAfterMidnight() throws {
+        let day = try solarDay(from: SunriseSunsetFixtures.paris)
+
+        #expect(day.astronomicalNight == [
+            DateInterval(start: Date(timeIntervalSince1970: 1_783_724_592), end: Date(timeIntervalSince1970: 1_783_730_929))
+        ])
+    }
+
+    @Test func aBlueHourPastMidnightEndsInTheNextDay() throws {
+        let day = try solarDay(from: SunriseSunsetFixtures.stPetersburg)
+
+        #expect(day.segments.first?.interval == DateInterval(start: day.dayStart, end: Date(timeIntervalSince1970: 1_781_989_749)))
+        #expect(day.segments.last?.span == .from)
+    }
+
+    /// The 21st's sunset at 12:46 AM is the evening of the 20th's, and its own evening's is on the 22nd.
+    @Test func aSunsetAfterMidnightIsTheNextDays() throws {
+        let day = try solarDay(from: SunriseSunsetFixtures.fairbanksJune)
+
+        #expect(day.events.map(\.title) == ["Sunset", "Sunrise"])
+        #expect(day.sunsets == [Date(timeIntervalSince1970: 1_782_031_581)])
+    }
+
+    @Test func aDayCanHaveTwoSunsets() throws {
+        let day = try solarDay(from: SunriseSunsetFixtures.fairbanksJuly)
+
+        #expect(day.events.map(\.title) == ["Sunset", "Sunrise", "Sunset"])
+        #expect(Set(day.events.map(\.id)).count == 3)
+    }
+
+    /// The API can leave a day out of a range.
+    @Test func aDayWithoutTheOneBeforeItStillDraws() throws {
+        let fixture = SunriseSunsetFixtures.stPetersburg
+        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
+
+        let day = try solarDay(from: [records[1]], on: records[1].date, in: fixture.timeZone)
+
+        #expect(day.phaseSequence.last == .blueHour)
+    }
+
     @Test(arguments: [(SunriseSunsetFixtures.chicagoSpringForward, 23.0), (SunriseSunsetFixtures.chicagoFallBack, 25.0)])
     func daylightSavingDaysTile(fixture: SunriseSunsetFixtures.Fixture, hours: Double) throws {
         let day = try solarDay(from: fixture)
@@ -137,15 +181,31 @@ struct SolarDayRecordTests {
         #expect(day.moonUp == [DateInterval(start: day.dayStart, end: Date(timeIntervalSince1970: 1_772_979_269))])
     }
 
-    /// The fixture's only day, from midnight to midnight in the zone it was windowed to.
+    /// Windowed to Tokyo, San Francisco's golden hour begins seconds after midnight on January 28 and
+    /// again seconds before the next, which the API has no room for, so the days' crossings don't chain.
+    @Test(arguments: ["2026-01-28", "2026-01-29"])
+    func aCrossingTheApiLeavesOutDoesntFailTheDaysBesideIt(date: String) throws {
+        let fixture = SunriseSunsetFixtures.sanFranciscoInTokyoAcrossMidnight
+        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
+
+        let day = try solarDay(from: records, on: date, in: fixture.timeZone)
+
+        #expect(day.phaseSequence.contains(.daylight))
+    }
+
+    /// The fixture's middle day, from midnight to midnight in the zone it was windowed to.
     private func solarDay(from fixture: SunriseSunsetFixtures.Fixture) throws -> SolarDay {
-        let record = try #require(try SunriseSunsetClient.records(from: Data(fixture.json.utf8)).first)
-        let timeZone = try #require(TimeZone(identifier: fixture.timeZone))
+        let records = try SunriseSunsetClient.records(from: Data(fixture.json.utf8))
+        return try solarDay(from: records, on: records[records.count / 2].date, in: fixture.timeZone)
+    }
+
+    private func solarDay(from records: [SolarDayRecord], on date: String, in timeZone: String) throws -> SolarDay {
+        let timeZone = try #require(TimeZone(identifier: timeZone))
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let parts = record.date.split(separator: "-").compactMap { Int($0) }
+        let parts = date.split(separator: "-").compactMap { Int($0) }
         let dayStart = try #require(calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])))
         let dayEnd = try #require(calendar.date(byAdding: .day, value: 1, to: dayStart))
-        return try record.solarDay(calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
+        return try SolarDayRecord.solarDay(from: records, calendar: calendar, dayStart: dayStart, dayEnd: dayEnd)
     }
 }

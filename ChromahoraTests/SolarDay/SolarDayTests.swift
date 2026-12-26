@@ -67,8 +67,8 @@ struct SolarDayTests {
                 change(hours: 5, .night, .blueHour),
                 change(hours: 25, .blueHour, .night)
             ],
-            sunrise: nil,
-            sunset: nil
+            sunrises: [],
+            sunsets: []
         )
 
         #expect(unchecked.phaseSequence == [.night, .blueHour])
@@ -80,8 +80,8 @@ struct SolarDayTests {
         let goldenHours = day.segments.filter { $0.phase == .goldenHour }
 
         #expect(goldenHours.count == 2)
-        #expect(goldenHours[0].interval.contains(try #require(day.sunrise)))
-        #expect(goldenHours[1].interval.contains(try #require(day.sunset)))
+        #expect(goldenHours[0].interval.contains(try #require(day.sunrises.first)))
+        #expect(goldenHours[1].interval.contains(try #require(day.sunsets.first)))
     }
 
     @Test func eventsListOnlyTheSunrisesAndSunsetsThatHappen() {
@@ -214,7 +214,7 @@ struct SolarDayTests {
             calendar: calendar,
             dayStart: mock.dayStart,
             dayEnd: mock.dayEnd,
-            readings: SolarDay.Readings(transitions: mock.transitions, noonAltitude: 40, sunrise: mock.sunrise, sunset: mock.sunset)
+            readings: SolarDay.Readings(transitions: mock.transitions, noonAltitude: 40, sunrises: mock.sunrises, sunsets: mock.sunsets)
         )
 
         #expect(made.duration == hours * 60 * 60)
@@ -243,7 +243,7 @@ struct SolarDayTests {
 
     @Test func containsOnlyDatesFromStartUpToButExcludingEnd() throws {
         #expect(day.contains(day.dayStart))
-        #expect(day.contains(try #require(day.sunrise)))
+        #expect(day.contains(try #require(day.sunrises.first)))
         #expect(!day.contains(day.dayEnd))
         #expect(!day.contains(day.dayStart.addingTimeInterval(-1)))
     }
@@ -276,29 +276,29 @@ struct SolarDayTests {
     // MARK: Night sky
 
     @Test func astronomicalNightRunsUntilDawnAndFromDusk() {
-        let night = SolarDay.astronomicalNight(dawn: at(5), dusk: at(21), noonAltitude: 50, in: range)
+        let night = SolarDay.astronomicalNight(dawns: [at(5)], dusks: [at(21)], noonAltitude: 50, in: range)
 
         #expect(night == [span(0, 5), span(21, 24)])
     }
 
     /// Windowed to a far time zone, the evening's crossing comes first, so the night falls between them.
     @Test func astronomicalNightFallsBetweenAnEarlierDuskAndALaterDawn() {
-        #expect(SolarDay.astronomicalNight(dawn: at(15), dusk: at(3), noonAltitude: 50, in: range) == [span(3, 15)])
+        #expect(SolarDay.astronomicalNight(dawns: [at(15)], dusks: [at(3)], noonAltitude: 50, in: range) == [span(3, 15)])
     }
 
     @Test func aCrossingBeforeTheDaySetsHowItOpens() {
-        #expect(SolarDay.astronomicalNight(dawn: at(5), dusk: at(-1), noonAltitude: 50, in: range) == [span(0, 5)])
+        #expect(SolarDay.astronomicalNight(dawns: [at(5)], dusks: [at(-1)], noonAltitude: 50, in: range) == [span(0, 5)])
     }
 
     /// Summer near the poles never gets that dark, and only a sun below -18° even at noon stays dark all day.
     @Test func withoutCrossingsNoonAltitudeDecidesTheWholeDay() {
-        #expect(SolarDay.astronomicalNight(dawn: nil, dusk: nil, noonAltitude: 50, in: range).isEmpty)
-        #expect(SolarDay.astronomicalNight(dawn: nil, dusk: nil, noonAltitude: -11.66, in: range).isEmpty)
-        #expect(SolarDay.astronomicalNight(dawn: nil, dusk: nil, noonAltitude: -20, in: range) == [span(0, 24)])
+        #expect(SolarDay.astronomicalNight(dawns: [], dusks: [], noonAltitude: 50, in: range).isEmpty)
+        #expect(SolarDay.astronomicalNight(dawns: [], dusks: [], noonAltitude: -11.66, in: range).isEmpty)
+        #expect(SolarDay.astronomicalNight(dawns: [], dusks: [], noonAltitude: -20, in: range) == [span(0, 24)])
     }
 
     @Test func makeKeepsOnlyTheMoonsCrossingsWithinTheDay() throws {
-        var readings = SolarDay.Readings(transitions: day.transitions, noonAltitude: 49, sunrise: day.sunrise, sunset: day.sunset)
+        var readings = SolarDay.Readings(transitions: day.transitions, noonAltitude: 49, sunrises: day.sunrises, sunsets: day.sunsets)
         readings.moon = SolarDay.Moon(phase: .full, illumination: 1, rise: at(-2), set: at(7))
         let made = try SolarDay.make(calendar: calendar, dayStart: day.dayStart, dayEnd: day.dayEnd, readings: readings)
 
@@ -377,14 +377,14 @@ struct SolarDayTests {
     private func make(
         _ transitions: [PhaseTransition],
         noonAltitude: Double = 40,
-        sunrise: Date? = nil,
-        sunset: Date? = nil
+        sunrises: [Date] = [],
+        sunsets: [Date] = []
     ) throws -> SolarDay {
         try SolarDay.make(
             calendar: calendar,
             dayStart: day.dayStart,
             dayEnd: day.dayEnd,
-            readings: SolarDay.Readings(transitions: transitions, noonAltitude: noonAltitude, sunrise: sunrise, sunset: sunset)
+            readings: SolarDay.Readings(transitions: transitions, noonAltitude: noonAltitude, sunrises: sunrises, sunsets: sunsets)
         )
     }
 

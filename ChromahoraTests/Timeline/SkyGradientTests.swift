@@ -99,8 +99,8 @@ struct SkyGradientTests {
                     PhaseTransition(date: hours(6.5), from: .blueHour, into: .goldenHour),
                     PhaseTransition(date: hours(6.5 + goldenMinutes / 60), from: .goldenHour, into: .daylight)
                 ],
-                sunrise: nil,
-                sunset: nil
+                sunrises: [],
+                sunsets: []
             )
         }
 
