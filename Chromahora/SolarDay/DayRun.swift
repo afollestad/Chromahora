@@ -17,6 +17,8 @@ nonisolated struct DayRun: Sendable {
         case neverDark
         /// Tonight's astronomical night comes, but the moon is up through all of it.
         case moonUp
+        /// Astronomical night is under way, with the moon up through the rest of it.
+        case moonUpUntilDawn
     }
 
     /// In order, each starting where the one before ends.
@@ -78,19 +80,25 @@ nonisolated struct DayRun: Sendable {
     /// or next, since a dark sky only comes in one, or why tonight has none. A later night's
     /// stretch never stands in for it. Where a day of that night can't place its moon, a
     /// stretch running into it keeps that side's span, and none is nil, which leaves no telling.
-    /// Nil past the run.
+    /// Nil past the run too, and where it ends too soon to tell, as when tomorrow couldn't load.
     func darkSky(at date: Date) -> DarkSky? {
         guard date < end else {
             return nil
         }
         guard let night = Self.join(days.flatMap(\.astronomicalNight)).first(where: { $0.end > date }) else {
-            return .neverDark
+            // Once the last day's night is over, or its noon is past, the next night ends beyond the run.
+            let last = days[days.count - 1]
+            return last.astronomicalNight.isEmpty && date < Self.noon(of: last) ? .neverDark : nil
         }
         let nightDays = days.filter { $0.dayStart < night.end && $0.dayEnd > night.start }
         let unknown = nightDays.filter { $0.darkSky == nil }
         let stretches = Self.join(nightDays.flatMap { $0.darkSky ?? [] })
         guard let stretch = stretches.first(where: { $0.end > date && $0.start < night.end }) else {
-            return unknown.isEmpty ? .moonUp : nil
+            guard unknown.isEmpty, night.end < end else {
+                return nil
+            }
+            // Whether the moon was up before `date` too can't be told once the run starts mid-night.
+            return night.start <= date ? .moonUpUntilDawn : .moonUp
         }
         let knownStart = unknown.map(\.dayEnd).filter { $0 <= stretch.start }.max() ?? start
         let knownEnd = unknown.map(\.dayStart).filter { $0 >= stretch.end }.min() ?? end

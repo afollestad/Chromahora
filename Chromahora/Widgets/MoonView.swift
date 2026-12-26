@@ -44,7 +44,7 @@ struct MoonView: View {
             .minimumScaleFactor(0.8)
     }
 
-    /// Tonight's dark sky, or why there's none. Nothing when a day can't place its moon.
+    /// Tonight's dark sky, or why there's none. Nothing when there's no telling.
     @ViewBuilder
     private func darkSky(in run: DayRun) -> some View {
         if let text = Self.darkSkyText(run.darkSky(at: entry.date), in: run) {
@@ -61,6 +61,7 @@ struct MoonView: View {
         case .stretch(let interval, let span): run.rangeText(interval, span: span, startsLine: true)
         case .neverDark: "Never fully dark"
         case .moonUp: "Moon up all night"
+        case .moonUpUntilDawn: "Moon up until dawn"
         case nil: nil
         }
     }

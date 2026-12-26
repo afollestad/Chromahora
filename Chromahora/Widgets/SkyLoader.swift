@@ -105,7 +105,7 @@ final class SkyLoader {
             .filter { date in magicHours.contains { $0.interval.start < date && date < $0.interval.end } }
         let changes = run.segments.map(\.interval.start)
             + run.days.flatMap(\.events).map(\.date)
-            + run.days.flatMap { $0.darkSky ?? [] }.flatMap { [$0.start, $0.end] }
+            + run.days.flatMap { $0.astronomicalNight + ($0.darkSky ?? []) }.flatMap { [$0.start, $0.end] }
             + run.days.map(\.dayStart)
             + skyChanges
         var dates = Set(changes.filter { $0 > now && $0 < run.end })

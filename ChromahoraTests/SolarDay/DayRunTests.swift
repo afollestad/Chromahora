@@ -164,6 +164,48 @@ struct DayRunTests {
         #expect(try run(.allDayGolden).darkSky(at: try time(12)) == .moonUp)
     }
 
+    /// The moon rises at 9:30 PM, so the sky is dark only until then, and after midnight the run
+    /// starts too late to know that it ever was.
+    @Test func theMoonUpAfterADarkSkyIsUpUntilDawn() throws {
+        var today = SolarDay.mock(for: try time(12), calendar: calendar)
+        today.moon = SolarDay.Moon(phase: .waningGibbous, illumination: 0.8, rise: try time(21, 30), set: try time(8))
+        var tomorrow = SolarDay.mock(for: try time(day: 17, 12), calendar: calendar)
+        tomorrow.moon = SolarDay.Moon(phase: .waningGibbous, illumination: 0.7, rise: try time(day: 17, 22, 10), set: try time(day: 17, 9))
+        let run = DayRun(today, then: [tomorrow])
+        let tonight = DateInterval(start: try #require(today.astronomicalNight.last).start, end: try time(21, 30))
+
+        #expect(run.darkSky(at: try time(12)) == .stretch(tonight, span: .range))
+        #expect(run.darkSky(at: try time(21)) == .stretch(tonight, span: .range))
+        #expect(run.darkSky(at: try time(21, 30)) == .moonUpUntilDawn)
+        #expect(run.darkSky(at: try time(day: 17, 1)) == .moonUpUntilDawn)
+        #expect(DayRun(tomorrow).darkSky(at: try time(day: 17, 1)) == .moonUpUntilDawn)
+    }
+
+    /// Without tomorrow there's no telling whether the next night gets dark, or whether the moon
+    /// sets before tonight's dawn.
+    @Test func aRunThatEndsTooSoonCantRuleOutADarkSky() throws {
+        var today = SolarDay.mock(for: try time(12), calendar: calendar)
+        today.moon = SolarDay.Moon(phase: .waxingGibbous, illumination: 0.8, rise: try time(17), set: nil)
+
+        #expect(DayRun(today).darkSky(at: try time(20)) == nil)
+        #expect(try run(.goldenNight, days: 1).darkSky(at: try time(15)) == nil)
+        #expect(try run(.goldenNight).darkSky(at: try time(day: 17, 15)) == nil)
+    }
+
+    /// This morning's night came after midnight and is over, and the next is past the run.
+    @Test func aNightAlreadyOverLeavesTheNextUntold() throws {
+        var today = SolarDay.mock(.blueHourPastMidnight, for: try time(12), calendar: calendar)
+        today.astronomicalNight = [DateInterval(start: try time(0, 30), end: try time(1, 30))]
+
+        #expect(DayRun(today).darkSky(at: try time(4)) == nil)
+    }
+
+    /// The night under way after the run's last midnight is all in the run, whatever comes after.
+    @Test func aNightUnderWayThatStaysLightIsNeverDark() throws {
+        #expect(try run(.goldenNight).darkSky(at: try time(day: 17, 0, 30)) == .neverDark)
+        #expect(try run(.goldenNight, days: 1).darkSky(at: try time(0, 30)) == .neverDark)
+    }
+
     /// Longyearbyen's December moon neither rises nor sets, so there's no telling.
     @Test func darkSkyIsUnknownWithoutMoonTimes() throws {
         #expect(try run(.polarNight).darkSky(at: try time(12)) == nil)
@@ -196,6 +238,7 @@ struct DayRunTests {
         let run = DayRun(today, then: [tomorrow])
 
         #expect(run.darkSky(at: try time(20)) == .moonUp)
+        #expect(run.darkSky(at: try #require(today.astronomicalNight.last).start) == .moonUpUntilDawn)
         let tomorrowNight = DateInterval(start: try time(day: 17, 20, 44), end: try time(day: 17, 21, 20))
         #expect(run.darkSky(at: try time(day: 17, 12)) == .stretch(tomorrowNight, span: .range))
     }

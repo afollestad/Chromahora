@@ -194,6 +194,24 @@ struct SkyLoaderTests {
         #expect(await loading.value.reload == (try time(day: 17, 0)))
     }
 
+    /// A full moon leaves no dark sky to change at, but the Moon widget words the night to come and
+    /// the rest of one under way differently.
+    @Test func entriesFallAsFullDarknessStartsAndEnds() throws {
+        let days = try [16, 17].map { number in
+            var day = SolarDay.mock(for: try time(day: number, 12), calendar: calendar)
+            day.moon = SolarDay.Moon(phase: .full, illumination: 1, rise: try time(day: number, 17), set: try time(day: number, 8))
+            return day
+        }
+        let run = DayRun(days[0], then: [days[1]])
+        let content = SkyContent(place: MockPlaceProvider.sanFrancisco, deviceName: nil, run: run, spells: [], hours: [])
+
+        let dates = SkyLoader.entryDates(for: content, from: try time(12))
+
+        #expect(days.allSatisfy { $0.darkSky?.isEmpty == true })
+        #expect(dates.contains(try #require(days[0].astronomicalNight.last).start))
+        #expect(dates.contains(try #require(days[1].astronomicalNight.first).end))
+    }
+
     @Test func entriesFallOnEachChangeAndWhileTheSkyShifts() throws {
         let today = SolarDay.mock(for: try time(12), calendar: calendar)
         let run = DayRun(today, then: [SolarDay.mock(for: try time(day: 17, 12), calendar: calendar)])
